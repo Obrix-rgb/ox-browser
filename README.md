@@ -103,7 +103,15 @@ build.sh                        derleme hattı
   `VIBRATE`, `REQUEST_INSTALL_PACKAGES`, `FOREGROUND_SERVICE`.
   (Kamera/mikrofon tarayıcı motoru için tanımlı; site erişimi şu an reddedilir.)
 
-## Bilinen sınırlar (1.0.0)
+## Sürüm notları
+
+- **1.0.1** — `Uygulama.onCreate` artık yalnız ana süreçte çalışır: GeckoView'ın
+  `:crashhelper` gibi yardımcı süreçleri GeckoRuntime kurmaya çalışıp
+  `NoClassDefFoundError: androidx/lifecycle/ProcessLifecycleOwner` ile çökmüyor.
+  Dex dosyaları sıkıştırmadan (STORED, 4 bayt hizalı) paketlenir.
+- **1.0.0** — ilk sürüm.
+
+## Bilinen sınırlar (1.0.1)
 
 - Kamera/mikrofon ve konum istekleri siteye **verilmez** (izin altyapısı denemesi yok).
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

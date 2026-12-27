@@ -103,7 +103,8 @@ ls -lh yap/dex
 
 echo "==> paketle"
 cp yap/base.apk yap/unsigned.apk
-( cd yap/dex && zip -q -X ../unsigned.apk *.dex )
+# dex dosyaları sıkıştırılmadan (STORED) ve 4 baytlık hizalanmış olmalı — ART doğrudan mmap eder
+( cd yap/dex && zip -q -X -0 ../unsigned.apk *.dex )
 mkdir -p yap/stage/lib/arm64-v8a
 cp "$GV"/jni/arm64-v8a/*.so yap/stage/lib/arm64-v8a/
 ( cd yap/stage && zip -q -X -r ../unsigned.apk lib )

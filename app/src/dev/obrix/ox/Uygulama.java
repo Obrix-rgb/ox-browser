@@ -1,6 +1,7 @@
 package dev.obrix.ox;
 
 import android.app.Application;
+import android.content.Context;
 
 import org.mozilla.geckoview.ContentBlocking;
 import org.mozilla.geckoview.GeckoRuntime;
@@ -16,9 +17,35 @@ public class Uygulama extends Application {
     /** GeckoView çalışma zamanı (tek örnek, uygulama boyunca yaşar). */
     public static GeckoRuntime calismaZamani;
 
+    /** Bu süreç uygulamanın ana süreci mi? (GeckoView'ın :crashhelper gibi ek süreçleri hariç) */
+    public static boolean anaSurecMi(Context c) {
+        String surec = surecAdi();
+        if (surec == null || surec.isEmpty()) return true;
+        return surec.equals(c.getPackageName());
+    }
+
+    private static String surecAdi() {
+        try {
+            java.io.FileInputStream in = new java.io.FileInputStream("/proc/self/cmdline");
+            byte[] b = new byte[256];
+            int n = in.read(b);
+            in.close();
+            if (n <= 0) return "";
+            int son = 0;
+            while (son < n && b[son] != 0) son++;
+            return new String(b, 0, son, java.nio.charset.StandardCharsets.UTF_8).trim();
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        // GeckoView'ın crash helper gibi yardımcı süreçlerinde Application.onCreate de çağrılır.
+        // O süreçlerde GeckoView çalışma zamanı kurulmaz (kurulursa açılışta çöker).
+        if (!anaSurecMi(this)) return;
+
         Ayarlar.baslat(this);
         Bildirim.kanallariOlustur(this);
 
