@@ -180,6 +180,10 @@ public class AnaEkran extends Activity {
         kok.setOrientation(LinearLayout.VERTICAL);
         kok.setBackgroundColor(renk(R.color.ox_zemin));
         kok.setFitsSystemWindows(true);
+        // açılışta adres kutusu odak alıp klavyeyi açmasın
+        kok.setFocusableInTouchMode(true);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         // Güncelleme çubuğu (gizli başlar)
         guncellemeCubugu = new TextView(this);

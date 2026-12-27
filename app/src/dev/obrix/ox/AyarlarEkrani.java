@@ -42,7 +42,6 @@ public class AyarlarEkrani extends Activity {
         icerik.setPadding(dp(18), dp(18), dp(18), dp(36));
         sc.addView(icerik);
         setContentView(sc);
-        arayuzKur();
     }
 
     @Override

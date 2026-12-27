@@ -76,13 +76,7 @@ def deps_of(root, p):
             out.append((g, a, v))
     return out
 
-# guava zaten ListenableFuture sınıfını içeriyor; ikisi birlikte "defined multiple times" hatası verir
-ATLA = {("com.google.guava", "listenablefuture")}
-
-
 def resolve(g, a, v, depth=0):
-    if (g, a) in ATLA:
-        return
     key = (g, a)
     if key in seen: return
     seen[key] = v
