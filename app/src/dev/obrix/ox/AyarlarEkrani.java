@@ -1,0 +1,391 @@
+package dev.obrix.ox;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.CompoundButton;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.mozilla.geckoview.StorageController;
+
+/** Ayarlar — tümü cihazda saklanır, hiçbir şey sunucuya gitmez. */
+public class AyarlarEkrani extends Activity {
+
+    private LinearLayout icerik;
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private int renk(int id) {
+        return getResources().getColor(id, getTheme());
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        ScrollView sc = new ScrollView(this);
+        sc.setBackgroundColor(renk(R.color.ox_zemin));
+        sc.setFitsSystemWindows(true);
+        icerik = new LinearLayout(this);
+        icerik.setOrientation(LinearLayout.VERTICAL);
+        icerik.setPadding(dp(18), dp(18), dp(18), dp(36));
+        sc.addView(icerik);
+        setContentView(sc);
+        arayuzKur();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        icerik.removeAllViews();
+        arayuzKur();
+    }
+
+    private void arayuzKur() {
+        baslik("OX Browser " + Guncelleme.mevcutAd(this), 20);
+
+        // ---- Gizlilik ----
+        bolum("GİZLİLİK KALKANI");
+        final String[] gizlilikAdlari = {"Standart", "Katı (önerilen)", "En katı"};
+        secim("Koruma düzeyi", gizlilikAdlari[Ayarlar.gizlilik()], new Runnable() {
+            @Override
+            public void run() {
+                new AlertDialog.Builder(AyarlarEkrani.this)
+                        .setTitle("Koruma düzeyi")
+                        .setItems(gizlilikAdlari, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                Ayarlar.gizlilik(w);
+                                Uygulama.ayarlariUygula();
+                                tekrarCiz();
+                            }
+                        }).show();
+            }
+        });
+
+        final String[] cerezAdlari = {
+                "Tümüne izin ver", "Yalnız bu sitenin çerezleri", "Tüm çerezleri engelle",
+                "Ziyaret ettiğim sitelere izin ver", "Takipçi olmayan sitelere izin ver",
+                "Bu site + diğer siteleri izole et (önerilen)"
+        };
+        secim("Çerezler", cerezAdlari[Math.min(Ayarlar.cerez(), 5)], new Runnable() {
+            @Override
+            public void run() {
+                new AlertDialog.Builder(AyarlarEkrani.this)
+                        .setTitle("Çerezler")
+                        .setItems(cerezAdlari, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                Ayarlar.cerez(w);
+                                Uygulama.ayarlariUygula();
+                                tekrarCiz();
+                            }
+                        }).show();
+            }
+        });
+
+        anahtar("Parmak izi koruması", "Canvas, WebGL ve yazı tipi gibi izleme yüzeylerini sınırlar",
+                Ayarlar.parmakIzi(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.parmakIzi(secili);
+                        Uygulama.ayarlariUygula();
+                    }
+                });
+
+        anahtar("Global Privacy Control", "\"Verilerimi satma\" isteğini sitelere iletir",
+                Ayarlar.gpc(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.gpc(secili);
+                        Uygulama.ayarlariUygula();
+                    }
+                });
+
+        anahtar("Çerezleri oturum sonunda temizle", "Sekmeler kapanınca çerezler silinir",
+                Ayarlar.cerezTemizle(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.cerezTemizle(secili);
+                        Uygulama.ayarlariUygula();
+                    }
+                });
+
+        // ---- Bağlantı ----
+        bolum("BAĞLANTI");
+        anahtar("Yalnız HTTPS", "Şifresiz bağlantıları engeller (özel sekmelerde her zaman açık)",
+                Ayarlar.httpsOnly(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.httpsOnly(secili);
+                        Uygulama.ayarlariUygula();
+                    }
+                });
+
+        anahtar("DNS over HTTPS (Quad9)", "DNS sorguları şifreli gider, sağlayıcı kaydı tutmaz",
+                Ayarlar.doh(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.doh(secili);
+                        Uygulama.ayarlariUygula();
+                    }
+                });
+
+        String[] motorAdlari = new String[Ayarlar.ARAMA_MOTORLARI.length];
+        for (int i = 0; i < motorAdlari.length; i++) motorAdlari[i] = Ayarlar.ARAMA_MOTORLARI[i][0];
+        secim("Arama motoru", motorAdlari[Math.min(Ayarlar.aramaMotoru(), motorAdlari.length - 1)],
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        new AlertDialog.Builder(AyarlarEkrani.this)
+                                .setTitle("Arama motoru")
+                                .setItems(motorAdlari, new android.content.DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(android.content.DialogInterface d, int w) {
+                                        Ayarlar.aramaMotoru(w);
+                                        tekrarCiz();
+                                    }
+                                }).show();
+                    }
+                });
+
+        // ---- Veriler ----
+        bolum("VERİLER (YALNIZ CİHAZDA)");
+        eylem("Çerezleri ve site verilerini temizle", new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Uygulama.calismaZamani.getStorageController()
+                            .clearData(StorageController.ClearFlags.SITE_DATA);
+                    Toast.makeText(AyarlarEkrani.this, "Site verileri temizlendi", Toast.LENGTH_SHORT).show();
+                } catch (Throwable e) {
+                    Toast.makeText(AyarlarEkrani.this, "Temizlenemedi", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        eylem("Tüm tarayıcı verilerini temizle", new Runnable() {
+            @Override
+            public void run() {
+                new AlertDialog.Builder(AyarlarEkrani.this)
+                        .setTitle("Emin misin?")
+                        .setMessage("Önbellek, çerezler, izinler ve site verileri silinir.")
+                        .setPositiveButton("Sil", new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                try {
+                                    Uygulama.calismaZamani.getStorageController()
+                                            .clearData(StorageController.ClearFlags.ALL);
+                                    Toast.makeText(AyarlarEkrani.this, "Tarayıcı verileri silindi", Toast.LENGTH_SHORT).show();
+                                } catch (Throwable e) {
+                                    Toast.makeText(AyarlarEkrani.this, "Silinemedi", Toast.LENGTH_SHORT).show();
+                                }
+                            }
+                        })
+                        .setNegativeButton("İptal", null).show();
+            }
+        });
+        eylem("Geçmişi temizle", new Runnable() {
+            @Override
+            public void run() {
+                Depo.gecmisiTemizle(AyarlarEkrani.this);
+                Toast.makeText(AyarlarEkrani.this, "Geçmiş temizlendi", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        // ---- Eklentiler ----
+        bolum("EKLENTİLER");
+        eylem("Eklentileri yönet", new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(AyarlarEkrani.this, EklentiEkrani.class));
+            }
+        });
+
+        // ---- Güncelleme / Hakkında ----
+        bolum("GÜNCELLEME");
+        eylem("Güncellemeyi denetle", new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(AyarlarEkrani.this, "Denetleniyor…", Toast.LENGTH_SHORT).show();
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final Guncelleme.Sonuc s = Guncelleme.denetleVeIsaretle(AyarlarEkrani.this, true);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (s.ok && !s.guncel) {
+                                    new AlertDialog.Builder(AyarlarEkrani.this)
+                                            .setTitle("Yeni sürüm: " + s.surum)
+                                            .setMessage(s.notlar == null || s.notlar.isEmpty()
+                                                    ? "Güncelleme hazır." : s.notlar)
+                                            .setPositiveButton("İndir (tarayıcı)", new android.content.DialogInterface.OnClickListener() {
+                                                @Override
+                                                public void onClick(android.content.DialogInterface d, int w) {
+                                                    Guncelleme.indir(AyarlarEkrani.this, s.url);
+                                                    finish();
+                                                }
+                                            })
+                                            .setNegativeButton("Sonra", null)
+                                            .show();
+                                } else if (s.ok) {
+                                    Toast.makeText(AyarlarEkrani.this, "En güncel sürümdesin (" + s.mevcut + ")",
+                                            Toast.LENGTH_SHORT).show();
+                                } else {
+                                    Toast.makeText(AyarlarEkrani.this, "Denetlenemedi: " + s.hata, Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
+                    }
+                }, "ox-guncelleme").start();
+            }
+        });
+        eylem("Kaynak kodu ve sürümler (GitHub)", new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Intent i = new Intent(AyarlarEkrani.this, AnaEkran.class);
+                    i.setAction(Intent.ACTION_VIEW);
+                    i.setData(Uri.parse("https://github.com/" + Guncelleme.DEPO));
+                    startActivity(i);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+
+        TextView aciklama = new TextView(this);
+        aciklama.setText("OX Browser " + Guncelleme.mevcutAd(this) + "\n"
+                + "GeckoView (Mozilla, MPL-2.0) tabanlı açık kaynak tarayıcı.\n"
+                + "Hesap yok · sunucu yok · telemetri yok · reklam yok\n"
+                + "Geçmiş, yer imleri ve ayarlar yalnız bu cihazda tutulur.");
+        aciklama.setTextColor(renk(R.color.ox_ikincil));
+        aciklama.setTextSize(12.5f);
+        aciklama.setPadding(0, dp(22), 0, 0);
+        icerik.addView(aciklama);
+    }
+
+    private void tekrarCiz() {
+        icerik.removeAllViews();
+        arayuzKur();
+    }
+
+    private void baslik(String s, float boyut) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(renk(R.color.ox_metin));
+        t.setTextSize(boyut);
+        t.setPadding(0, dp(4), 0, dp(10));
+        icerik.addView(t);
+    }
+
+    private void bolum(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(renk(R.color.ox_turuncu));
+        t.setTextSize(12);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(0, dp(20), 0, dp(6));
+        icerik.addView(t);
+    }
+
+    private TextView satirBaslik(String ad, String aciklama) {
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setPadding(0, dp(8), 0, dp(8));
+        TextView t = new TextView(this);
+        t.setText(ad);
+        t.setTextColor(renk(R.color.ox_metin));
+        t.setTextSize(15);
+        k.addView(t);
+        if (aciklama != null && !aciklama.isEmpty()) {
+            TextView a = new TextView(this);
+            a.setText(aciklama);
+            a.setTextColor(renk(R.color.ox_ikincil));
+            a.setTextSize(12);
+            k.addView(a);
+        }
+        LinearLayout sarmal = new LinearLayout(this);
+        sarmal.setOrientation(LinearLayout.HORIZONTAL);
+        sarmal.setGravity(Gravity.CENTER_VERTICAL);
+        sarmal.addView(k, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        icerik.addView(sarmal);
+        return t;
+    }
+
+    private void anahtar(String ad, String aciklama, boolean secili, CompoundButton.OnCheckedChangeListener l) {
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setPadding(0, dp(8), 0, dp(8));
+        TextView t = new TextView(this);
+        t.setText(ad);
+        t.setTextColor(renk(R.color.ox_metin));
+        t.setTextSize(15);
+        k.addView(t);
+        if (aciklama != null) {
+            TextView a = new TextView(this);
+            a.setText(aciklama);
+            a.setTextColor(renk(R.color.ox_ikincil));
+            a.setTextSize(12);
+            k.addView(a);
+        }
+        LinearLayout sarmal = new LinearLayout(this);
+        sarmal.setOrientation(LinearLayout.HORIZONTAL);
+        sarmal.setGravity(Gravity.CENTER_VERTICAL);
+        sarmal.addView(k, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Switch s = new Switch(this);
+        s.setChecked(secili);
+        s.setOnCheckedChangeListener(l);
+        sarmal.addView(s);
+        icerik.addView(sarmal);
+    }
+
+    private void secim(String ad, String deger, final Runnable tikla) {
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setPadding(0, dp(10), 0, dp(10));
+        TextView t = new TextView(this);
+        t.setText(ad);
+        t.setTextColor(renk(R.color.ox_metin));
+        t.setTextSize(15);
+        k.addView(t);
+        TextView d = new TextView(this);
+        d.setText(deger + "  ›");
+        d.setTextColor(renk(R.color.ox_turuncu));
+        d.setTextSize(13);
+        k.addView(d);
+        k.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                tikla.run();
+            }
+        });
+        icerik.addView(k);
+    }
+
+    private void eylem(String ad, final Runnable tikla) {
+        TextView t = new TextView(this);
+        t.setText(ad);
+        t.setTextColor(renk(R.color.ox_metin));
+        t.setTextSize(15);
+        t.setPadding(0, dp(14), 0, dp(14));
+        t.setBackgroundColor(Color.TRANSPARENT);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                tikla.run();
+            }
+        });
+        icerik.addView(t);
+    }
+}
