@@ -31,9 +31,39 @@ python3 tools/manifest.py yap/AndroidManifest.xml
 echo "==> aapt2 compile"
 "$AAPT2" compile --dir app/res -o yap/compiled/res.zip
 
+echo "==> kütüphane kaynakları (R sınıfları için)"
+# androidx.* kodu kendi R$id / R$string sınıflarına başvurur; Gradle bunları
+# otomatik üretir. Elle derlemede her AAR'ın res/'i link'e katılıp
+# --extra-packages ile R sınıfları üretilir.
+LIBRES=""
+EXTRA=""
+for a in "$DEPS"/libs/*.aar; do
+  [ -f "$a" ] || continue
+  n=$(basename "$a" .aar)
+  pkg=$(unzip -p "$a" AndroidManifest.xml 2>/dev/null | sed -n 's/.*package="\([^"]*\)".*/\1/p' | head -1)
+  if unzip -l "$a" 2>/dev/null | grep -q ' res/'; then
+    mkdir -p "yap/libres/$n"
+    unzip -q -o "$a" 'res/*' -d "yap/libres/$n" 2>/dev/null || true
+    if [ -d "yap/libres/$n/res" ]; then
+      "$AAPT2" compile --dir "yap/libres/$n/res" -o "yap/libres/$n.zip" || {
+        echo "!! kütüphane kaynağı derlenemedi: $n"
+        exit 1
+      }
+      LIBRES="$LIBRES yap/libres/$n.zip"
+      if [ -n "$pkg" ]; then EXTRA="$EXTRA --extra-packages $pkg"; fi
+    fi
+  fi
+done
+
+if [ -d "$GV/res" ]; then
+  "$AAPT2" compile --dir "$GV/res" -o "yap/libres/geckoview.zip" 2>/dev/null && LIBRES="$LIBRES yap/libres/geckoview.zip"
+  EXTRA="$EXTRA --extra-packages org.mozilla.geckoview"
+fi
+
 echo "==> aapt2 link"
 cp -r "$GV/assets/." yap/assets/
 if [ -d app/assets ]; then cp -r app/assets/. yap/assets/; fi
+# shellcheck disable=SC2086
 "$AAPT2" link \
   -o yap/base.apk \
   -I "$ANDROID_JAR" \
@@ -45,6 +75,8 @@ if [ -d app/assets ]; then cp -r app/assets/. yap/assets/; fi
   --version-code "$KOD" \
   --version-name "$SURUM" \
   --auto-add-overlay \
+  $EXTRA \
+  $LIBRES \
   yap/compiled/res.zip
 
 echo "==> kütüphane sınıfları (AAR → classes.jar)"

@@ -11,7 +11,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
-| APK | ~102 MB (motor gömülü, dexler sıkıştırılmamış) |
+| APK | ~103 MB (motor gömülü, dexler sıkıştırılmamış) |
 
 ## Özellikler
 
@@ -89,6 +89,7 @@ tools/manifest.py               AAR manifest birleştirici
 tools/resolve.py                POM tabanlı bağımlılık çözümleyici
 tools/bagimlilik.sh             GeckoView indirme betiği
 tools/ikon.py                   uygulama simgeleri
+tools/eksik_sinif.py            dex sınıf kapanışı denetimi (eksik bağımlılık avı)
 build.sh                        derleme hattı
 ```
 
@@ -105,13 +106,22 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
-- **1.0.1** — `Uygulama.onCreate` artık yalnız ana süreçte çalışır: GeckoView'ın
+- **1.0.2** — `NoClassDefFoundError: androidx.lifecycle.ProcessLifecycleOwner` (ana süreç)
+  giderildi: kök neden, bağımlılık çözümleyicisinin Maven sürüm aralıklarını
+  (`lifecycle-common:[2.10.0]`) çözemeyip `androidx.lifecycle.LifecycleOwner/Lifecycle`
+  sınıflarını hiç indirmemesiydi. Ayrıca `androidx.core.R$*` gibi kütüphane R sınıfları
+  için AAR kaynakları aapt2 link'e katılıyor (`--extra-packages`). Kapanış denetimi:
+  `python3 tools/eksik_sinif.py <dex dizini>`.
+- **1.0.1** (sorunlu) — `:crashhelper` sürecinde GeckoRuntime kurulması engellendi; ana
+  süreçte eksik `LifecycleOwner` yüzünden yine çöküyordu (1.0.2'de düzeltildi).
+
+- **1.0.1** — `Uygulama.onCreate` yalnız ana süreçte çalışır (geçerli): GeckoView'ın
   `:crashhelper` gibi yardımcı süreçleri GeckoRuntime kurmaya çalışıp
   `NoClassDefFoundError: androidx/lifecycle/ProcessLifecycleOwner` ile çökmüyor.
   Dex dosyaları sıkıştırmadan (STORED, 4 bayt hizalı) paketlenir.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (1.0.1)
+## Bilinen sınırlar (1.0.2)
 
 - Kamera/mikrofon ve konum istekleri siteye **verilmez** (izin altyapısı denemesi yok).
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

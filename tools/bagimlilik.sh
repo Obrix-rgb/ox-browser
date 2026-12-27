@@ -28,6 +28,7 @@ OX_DEPS="$OX_DEPS" python3 tools/resolve.py \
   androidx.collection:collection:1.7.0 \
   androidx.core:core:1.19.1 \
   androidx.lifecycle:lifecycle-common:2.11.0 \
+  androidx.arch.core:core-common:2.2.0 \
   androidx.lifecycle:lifecycle-process:2.11.0 \
   com.google.android.gms:play-services-fido:21.3.1 \
   org.yaml:snakeyaml:2.2 \

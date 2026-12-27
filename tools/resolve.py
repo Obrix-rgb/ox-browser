@@ -76,12 +76,31 @@ def deps_of(root, p):
             out.append((g, a, v))
     return out
 
+# guava zaten ListenableFuture sınıfını içerir; ikisi birlikte "defined multiple times" hatası verir
+ATLA = {("com.google.guava", "listenablefuture")}
+
+
+def normalize(v):
+    """Maven sürüm aralığı: "[2.10.0]" → "2.10.0"."""
+    if not v:
+        return v
+    v = v.strip()
+    if v.startswith("[") or v.startswith("("):
+        parcalar = [x for x in re.split(r"[,()\[\]]", v) if x.strip()]
+        v = parcalar[-1].strip() if parcalar else v
+    return v
+
+
 def resolve(g, a, v, depth=0):
+    if (g, a) in ATLA:
+        return
     key = (g, a)
     if key in seen: return
-    seen[key] = v
+    v = normalize(v)
     root = load_pom(g, a, v)
-    if root is None: return
+    if root is None:
+        return
+    seen[key] = v
     p = props_of(root)
     # parent properties
     par = root.find("m:parent", NS)
