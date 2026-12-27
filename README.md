@@ -11,7 +11,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
-| APK | ~94 MB (motor gömülü) |
+| APK | ~102 MB (motor gömülü, dexler sıkıştırılmamış) |
 
 ## Özellikler
 
