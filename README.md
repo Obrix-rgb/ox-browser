@@ -9,7 +9,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.7.1 (versionCode 27001) |
+| Sürüm | 2.7.2 (versionCode 27002) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
@@ -146,6 +146,16 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.7.2** —
+  - **Güncelleme bildirimi gelmiyordu (2.6.0'dan sonra)**: `Guncelleme.kontrol` yeni sürümü
+    `PackageInfo.versionCode` ile karşılaştırıyordu (`2.6.0` → 26000), etiketten çıkarılan kod ise
+    sürüm adı şemasından geliyordu (`v2.7.1` → 20701). 20701 > 26000 yanlış olduğu için sonuç
+    her zaman "yeni sürüm yok" çıkıyordu ve şerit hiç görünmüyordu.
+    Artık karşılaştırma iki tarafta da **sürüm adı** üzerinden yapılır
+    (`Guncelleme.yeniVarMi("2.6.0", "v2.7.1")` → true; ayrıştırılamazsa ad farkına düşer).
+  - Güncelleme denetimi artık `AnaEkran.onResume`'dan da tetiklenir (6 saatten sık çalışmaz);
+    önceden yalnız uygulama açılışında (`Uygulama.onCreate`) yapılıyordu.
+
 - **2.7.1** —
   - **Başka siteye açılan bağlantılar (target=_blank / window.open) uygulamayı kapatmıyor**:
     `onNewSession` GeckoView'a **açılmış** bir `GeckoSession` döndürüyordu; GeckoView ise burada
@@ -211,7 +221,7 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.7.1)
+## Bilinen sınırlar (2.7.2)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

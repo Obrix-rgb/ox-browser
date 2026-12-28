@@ -34,7 +34,7 @@ public final class Guncelleme {
     private Guncelleme() {
     }
 
-    /** "v1.0.0" → 10000 (versionCode ile aynı şema). */
+    /** "v1.0.0" → 10000 (sürüm adından türeyen karşılaştırma kodu). */
     public static int kodCoz(String surum) {
         try {
             String s = surum.trim();
@@ -187,12 +187,37 @@ public final class Guncelleme {
             s.url = url;
             s.sayfa = j.optString("html_url", SURUM_SAYFASI);
             s.boyut = boyut;
-            s.guncel = !(yeniKod > mevcutKod(c) && !url.isEmpty());
-            if (yeniKod > mevcutKod(c) && url.isEmpty()) s.hata = "Yeni sürümde APK eki yok";
+            s.guncel = !(yeniVarMi(s.mevcut, etiket) && !url.isEmpty());
+            if (yeniVarMi(s.mevcut, etiket) && url.isEmpty()) s.hata = "Yeni sürümde APK eki yok";
         } catch (Exception e) {
             s.hata = e.getClass().getSimpleName() + ": " + e.getMessage();
         }
         return s;
+    }
+
+    /**
+     * Yeni sürüm var mı?
+     *
+     * Karşılaştırma VERSION NAME üzerinden yapılır ("2.6.0" ↔ "v2.7.1" → 20600 < 20701).
+     * 2.7.1'den önce burada PackageInfo.versionCode ile karşılaştırılıyordu; versionCode
+     * şeması (2.6.0 → 26000) sürüm adı şemasıyla (2.6.0 → 20600) uyuşmadığı için
+     * "yeni sürüm yok" sonucu çıkıyordu — güncelleme bildirimi hiç gelmiyordu.
+     */
+    public static boolean yeniVarMi(String mevcutAd, String yeniEtiket) {
+        int yeni = kodCoz(yeniEtiket);
+        int mevcut = kodCoz(mevcutAd);
+        if (yeni <= 0 || mevcut <= 0) {
+            // Ayrıştırılamazsa ad karşılaştırmasına düş (en azından farklıysa yeni say)
+            try {
+                String a = mevcutAd == null ? "" : mevcutAd.trim();
+                String b = yeniEtiket == null ? "" : yeniEtiket.trim();
+                if (b.startsWith("v") || b.startsWith("V")) b = b.substring(1);
+                return !b.isEmpty() && !b.equals(a);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+        return yeni > mevcut;
     }
 
     /** Uygulama açılışında: saatte bir kezden fazla olmamak üzere arka planda denetler. */

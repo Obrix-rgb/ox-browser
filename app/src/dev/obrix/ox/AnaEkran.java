@@ -472,6 +472,12 @@ public class AnaEkran extends Activity {
         Guncelleme.dinleyici = tazele;
         Indirme.dinleyici = tazele;
         guncellemeCubugunuTazele();
+        // Güncelleme denetimi uygulama açılışında yapılır; ekrana dönüşte de tetiklenir
+        // (6 saatten sık çalışmaz) — arka plandan dönerken yeni sürüm kaçmasın.
+        try {
+            Guncelleme.zamanla(getApplicationContext());
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
