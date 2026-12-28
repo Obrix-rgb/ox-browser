@@ -9,33 +9,45 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.0.0 (versionCode 20000) |
+| Sürüm | 2.5.0 (versionCode 25000) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
 | APK | ~103 MB (motor gömülü, dexler sıkıştırılmamış) |
 
-## Arayüz (v2 — Chrome düzeni)
+## Arayüz (v2.5)
 
 ```
 ┌──────────────────────────────────────────────┐
 │  (←  ⚙  google.com                               ↗)  │  yuvarlak adres çubuğu
 │  ─────────────────────────────────────────────      │  ilerleme çizgisi
 │                                                      │
-│                    web sayfası                       │
+│              web sayfası  /  başlangıç sayfası       │
 │                                                      │
 ├──────────────────────────────────────────────┤
 │    ⌂        ＋        [1]        ⋮             │  ana sayfa · yeni sekme · sekmeler · menü
 └──────────────────────────────────────────────┘
 ```
 
-- **Adres çubuğu**: geri, site ayarları (kalkan/site bilgisi), adres/arama, paylaş.
-  Alan adı kalın, yol gri; dokununca tam adres seçilir.
-- **Ana sayfa**: OX logosu ve kısayol döşemeleri (Google, YouTube, Vikipedi, GitHub, DuckDuckGo, X, Instagram, Reddit).
-- **Alt çubuk**: ana sayfa, yeni sekme, sekme sayacı (sekmeler sayfası), menü.
-- **Gizli sekme**: koyu başlık/alt çubuk + koyu başlangıç sayfası.
-- **Alt sayfalar** (bottom sheet): menü, sekmeler, geçmiş, yer imleri, indirilenler, site bilgisi, kalkan listesi.
-- Açık/koyu sistem çubukları sayfa moduna göre otomatik ayarlanır, tam ekran video desteklenir.
+- **Başlangıç sayfası (yeni sekme)**: yerel Android görünümü — OX logosu, arama kutusu
+  (solunda **arama motoru seçici**), 8 kısayol döşemesi (Google, YouTube, Vikipedi, GitHub,
+  DuckDuckGo, X, Instagram, Reddit). Web motoruna bağımlı olmadığı için açılışta boş/ beyaz
+  ekran kalmaz; tema ile birlikte koyulaşır.
+- **Arama motoru**: varsayılan **DuckDuckGo**. Başlangıç sayfasındaki `D` simgesine, menüdeki
+  "Arama motoru" satırına ya da Ayarlar'a dokunarak DuckDuckGo / Startpage / Brave / Mojeek /
+  Google arasından seçilir. Adres çubuğuna yazılan arama da seçili motorda yapılır.
+- **Sekmeler ekranı (IronFox tarzı)**: tam ekran, iki sütunlu **kart ızgarası**. Üstte gizli
+  sekme simgesi · "N sekme" · tümünü kapat; altta "Sekme ara" hapı ve mavi **+** düğmesi.
+  Etkin sekmenin kartı vurgulanır ve mümkünse **küçük resmi** gösterilir; kartın köşesindeki ✕ ile
+  tek sekmeyi kapatabilirsin.
+- **Gizli sekmeler**: aktif sekme gizliyken pencereye `FLAG_SECURE` eklenir — ekran görüntüsü,
+  ekran kaydı ve son uygulamalar önizlemesi engellenir.
+- **İndirilenler ekranı**: başlık satırı ("Tümünü sil"), devam eden indirme kartı (ilerleme),
+  her dosya için tür simgesi (PDF/APK/IMG…), ad, boyut, tarih; dokun = aç, ⋮ = Aç / Paylaş / Sil.
+- **Alt sayfalar** (bottom sheet): menü, arama motoru, site bilgisi, kalkan listesi, geçmiş,
+  yer imleri.
+- **Koyu tema**: tüm renkler `values-night` paletinden gelir; sistem koyu moduna otomatik uyar.
+  Ayarlar → Görünüm → Tema: Sistem / Açık / Koyu (Android 12+ anında uygular).
 
 ## Özellikler
 
@@ -110,6 +122,9 @@ app/src/dev/obrix/ox/
   Uygulama.java                 GeckoRuntime + kalkan ayarları + çökme günlüğü
   AnaEkran.java                 Chrome tarzı arayüz: adres çubuğu, alt çubuk, alt sayfalar, izin/prompt
   AltSayfa.java                 alt sayfa (bottom sheet) bileşeni
+  BaslangicSayfasi.java         yerel başlangıç sayfası (arama kutusu + motor seçici + kısayollar)
+  SekmePaneli.java              IronFox tarzı sekme kartları ekranı
+  IndirmelerEkrani.java         indirilenler ekranı
   Ui.java                       dp/renk/ikon/yuvarlak zemin yardımcıları
   Cokme.java                    yakalanmamış istisna günlüğü (Ayarlar → Son çökme)
   Ayarlar.java                  cihazda ayar deposu (varsayılanlar)
@@ -130,6 +145,22 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.5.0** —
+  - Başlangıç sayfası artık **yerel Android görünümü** (`BaslangicSayfasi.java`): 2.0.0'daki
+    `data:` HTML sayfası yüklenmediği için görülen **beyaz ekran** sorunu tümüyle ortadan kalktı.
+  - Varsayılan arama motoru **DuckDuckGo**; motor seçici başlangıç sayfası arama kutusunun
+    solunda, menüde ve Ayarlar'da; değişiklik anında uygulanır.
+  - **Sekmeler ekranı** IronFox tarzı kart ızgarasına dönüştü (`SekmePaneli.java`): tam ekran,
+    üst bar (gizli · sayı · tümünü kapat), kartlarda küçük resim, altta arama hapı + **+**.
+  - **Gizli sekmede FLAG_SECURE**: ekran görüntüsü / son uygulamalar önizlemesi engellenir.
+  - **İndirilenler**: yeni `IndirmelerEkrani` (tür simgesi, boyut, tarih, Aç / Paylaş / Sil,
+    "Tümünü sil", devam eden indirme kartı) ve yeniden yazılmış `Indirme` (128 KB tampon,
+    her katmanda `catch (Throwable)`, benzersiz dosya adı, `filename*=` desteği, MIME haritası,
+    akış yoksa sistem uygulamasıyla açma). PDF/APK indirmelerinde çökme bildirimi giderildi.
+  - **Koyu tema**: `values-night` paleti + gece `OxTema`; durum/gezinme çubuğu simgeleri,
+    adres çubuğu, alt çubuk, alt sayfalar, sekmeler, indirilenler, ayarlar ve eklentiler
+    ekranı koyu modda tam çalışır. Tema tercihi: Sistem / Açık / Koyu.
+
 - **2.0.0** — Chrome tarzı arayüz (yuvarlak adres çubuğu, alt çubuk, alt sayfalar),
   `androidx.startup` ile ProcessLifecycleOwner başlatma (manifest sağlayıcısı),
   yeni bağımlılık çözümleyici (sürüm çakışması + aralık desteği), `androidx.activity`
@@ -137,7 +168,7 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.0.0)
+## Bilinen sınırlar (2.5.0)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

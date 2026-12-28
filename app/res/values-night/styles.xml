@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="OxTema" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/ox_cubuk</item>
+        <item name="android:colorPrimaryDark">@color/ox_cubuk</item>
+        <item name="android:colorAccent">@color/ox_mavi</item>
+        <item name="android:statusBarColor">@color/ox_cubuk</item>
+        <item name="android:navigationBarColor">@color/ox_cubuk</item>
+        <item name="android:windowBackground">@color/ox_zemin</item>
+        <item name="android:textColorPrimary">@color/ox_metin</item>
+        <item name="android:textColorSecondary">@color/ox_ikincil</item>
+        <item name="android:textColorHint">@color/ox_ikincil</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorBackground">@color/ox_zemin</item>
+        <item name="android:colorControlNormal">@color/ox_ikincil</item>
+        <item name="android:colorControlActivated">@color/ox_mavi</item>
+    </style>
+</resources>

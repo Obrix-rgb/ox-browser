@@ -353,12 +353,20 @@ public class EklentiEkrani extends Activity {
         }
     }
 
-    /** Açık tema: durum çubuğu beyaz zemin + koyu simgeler. */
+    /** Durum çubuğu: zemin tema rengi, simgeler gece/gündüz moduna göre. */
     private void durumCubugu() {
-        getWindow().setStatusBarColor(renk(R.color.ox_zemin));
-        getWindow().setNavigationBarColor(renk(R.color.ox_zemin));
-        int f = getWindow().getDecorView().getSystemUiVisibility()
-                | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int zemin = renk(R.color.ox_zemin);
+        getWindow().setStatusBarColor(zemin);
+        getWindow().setNavigationBarColor(zemin);
+        boolean gece = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int f = getWindow().getDecorView().getSystemUiVisibility();
+        if (gece) {
+            f &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        } else {
+            f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
         getWindow().getDecorView().setSystemUiVisibility(f);
     }
 }

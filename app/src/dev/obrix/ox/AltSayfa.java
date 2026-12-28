@@ -2,7 +2,7 @@ package dev.obrix.ox;
 
 import android.app.Activity;
 import android.graphics.Color;
-import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,8 +17,8 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Alt sayfa (bottom sheet): ekranın altından açılan, Chrome tarzı madde listesi.
- * Menü, sekmeler, geçmiş, yer imleri, site bilgisi gibi listeler bunu kullanır.
+ * Alt sayfa (bottom sheet): ekranın altından açılan madde listesi.
+ * Açık/koyu temaya renk kaynakları üzerinden uyum sağlar.
  */
 final class AltSayfa {
 
@@ -46,7 +46,7 @@ final class AltSayfa {
         }
     }
 
-    /** Liste içeriğini üreten sağlayıcı (menü listesi, sekme listesi ...). */
+    /** Liste içeriğini üreten sağlayıcı. */
     interface Saglayici {
         int adet();
 
@@ -60,19 +60,17 @@ final class AltSayfa {
      *
      * @param katman    ekranın en üstündeki karartma katmanı
      * @param baslik    sayfa başlığı (null olabilir)
-     * @param koyu      gizli sekmede koyu görünüm
-     * @param kapaninca kapatıldığında çağrılır (geri tuşu için durumu sıfırlar)
+     * @param kapaninca kapatıldığında çağrılır
      */
     static void ac(final Activity act, final FrameLayout katman, final String baslik,
-                   final boolean koyu, final Saglayici saglayici, final Runnable kapaninca) {
-        final int zemin = Ui.renk(act, koyu ? R.color.ox_koyu_yuzey : R.color.ox_zemin);
-        final int metin = Ui.renk(act, koyu ? R.color.ox_koyu_metin : R.color.ox_metin);
-        final int ikincil = Ui.renk(act, koyu ? R.color.ox_koyu_ikincil : R.color.ox_ikincil);
-        final int cizgi = koyu ? 0x1FFFFFFF : 0x14000000;
+                   final Saglayici saglayici, final Runnable kapaninca) {
+        final int zemin = Ui.renk(act, R.color.ox_sheet);
+        final int metin = Ui.renk(act, R.color.ox_metin);
+        final int ikincil = Ui.renk(act, R.color.ox_ikincil);
 
         katman.removeAllViews();
         katman.setVisibility(View.VISIBLE);
-        katman.setBackgroundColor(0x99000000);
+        katman.setBackgroundColor(Ui.renk(act, R.color.ox_karartma));
         katman.setClickable(true);
         katman.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -83,15 +81,16 @@ final class AltSayfa {
 
         final LinearLayout kutu = new LinearLayout(act);
         kutu.setOrientation(LinearLayout.VERTICAL);
-        kutu.setBackground(Ui.ustYuvarlak(act, zemin, 18));
+        kutu.setBackground(Ui.ustYuvarlak(act, zemin, 20));
         kutu.setClickable(true);
+        kutu.setElevation(Ui.dp(act, 8));
 
         // Başlık satırı
         LinearLayout bas = new LinearLayout(act);
         bas.setOrientation(LinearLayout.HORIZONTAL);
         bas.setGravity(Gravity.CENTER_VERTICAL);
-        bas.setPadding(Ui.dp(act, 18), Ui.dp(act, 14), Ui.dp(act, 10), Ui.dp(act, 6));
-        TextView b = Ui.kalinMetin(act, baslik == null ? "" : baslik, 17, metin);
+        bas.setPadding(Ui.dp(act, 20), Ui.dp(act, 16), Ui.dp(act, 10), Ui.dp(act, 8));
+        TextView b = Ui.kalinMetin(act, baslik == null ? "" : baslik, 18, metin);
         b.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bas.addView(b);
         ImageView kapatD = Ui.ikon(act, R.drawable.ic_kapat, 22, ikincil);
@@ -111,7 +110,8 @@ final class AltSayfa {
         liste.setDivider(null);
         liste.setDividerHeight(0);
         liste.setCacheColorHint(Color.TRANSPARENT);
-        liste.setSelector(new android.graphics.drawable.ColorDrawable(0x1F000000));
+        liste.setSelector(new ColorDrawable(Ui.renk(act, R.color.ox_secim)));
+        liste.setBackgroundColor(Color.TRANSPARENT);
         final BaseAdapter adapter = new BaseAdapter() {
             @Override
             public int getCount() {
@@ -141,8 +141,8 @@ final class AltSayfa {
             }
         });
 
-        int icerikYuksekligi = Math.min(Ui.dp(act, 64) * Math.max(1, saglayici.adet()) + Ui.dp(act, 64),
-                (int) (Ui.ekranYuksekligi(act) * 0.76f));
+        int icerikYuksekligi = Math.min(Ui.dp(act, 62) * Math.max(1, saglayici.adet()) + Ui.dp(act, 70),
+                (int) (Ui.ekranYuksekligi(act) * 0.78f));
         kutu.addView(liste, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, icerikYuksekligi));
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -150,9 +150,14 @@ final class AltSayfa {
         lp.gravity = Gravity.BOTTOM;
         katman.addView(kutu, lp);
 
-        // yukarıdan kayma
-        kutu.setTranslationY(icerikYuksekligi + Ui.dp(act, 80));
-        kutu.animate().translationY(0f).setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
+        // alttan kayma animasyonu
+        kutu.post(new Runnable() {
+            @Override
+            public void run() {
+                kutu.setTranslationY(kutu.getHeight() + Ui.dp(act, 60));
+                kutu.animate().translationY(0f).setDuration(180).setInterpolator(new DecelerateInterpolator()).start();
+            }
+        });
     }
 
     static void kapat(FrameLayout katman, Runnable kapaninca) {
@@ -167,12 +172,11 @@ final class AltSayfa {
     }
 
     /** Maddeleri çizen sağlayıcı: ikon + başlık + açıklama + seçili işareti. */
-    static Saglayici maddeler(final Activity act, final List<Madde> maddeler, final boolean koyu,
-                              final Runnable kapatKomutu) {
-        final int metin = Ui.renk(act, koyu ? R.color.ox_koyu_metin : R.color.ox_metin);
-        final int ikincil = Ui.renk(act, koyu ? R.color.ox_koyu_ikincil : R.color.ox_ikincil);
+    static Saglayici maddeler(final Activity act, final List<Madde> maddeler, final Runnable kapatKomutu) {
+        final int metin = Ui.renk(act, R.color.ox_metin);
+        final int ikincil = Ui.renk(act, R.color.ox_ikincil);
         final int mavi = Ui.renk(act, R.color.ox_mavi);
-        final int cizgi = koyu ? 0x1FFFFFFF : 0x14000000;
+        final int cizgi = Ui.renk(act, R.color.ox_cizgi);
 
         return new Saglayici() {
             @Override
@@ -193,7 +197,7 @@ final class AltSayfa {
                 LinearLayout satir = new LinearLayout(act);
                 satir.setOrientation(LinearLayout.HORIZONTAL);
                 satir.setGravity(Gravity.CENTER_VERTICAL);
-                satir.setPadding(Ui.dp(act, 18), Ui.dp(act, 12), Ui.dp(act, 18), Ui.dp(act, 12));
+                satir.setPadding(Ui.dp(act, 20), Ui.dp(act, 12), Ui.dp(act, 20), Ui.dp(act, 12));
 
                 if (m.ikon != 0) {
                     ImageView iv = Ui.ikon(act, m.ikon, 24, ikincil);
@@ -210,6 +214,7 @@ final class AltSayfa {
                 if (m.aciklama != null && !m.aciklama.isEmpty()) {
                     TextView acik = Ui.metin(act, m.aciklama, 12.5f, ikincil);
                     acik.setSingleLine(true);
+                    acik.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                     yazi.addView(acik);
                 }
                 LinearLayout.LayoutParams ylp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);

@@ -52,6 +52,7 @@ public class Uygulama extends Application {
 
         Cokme.kur(this);
         Ayarlar.baslat(this);
+        temaUygula(this);
         Bildirim.kanallariOlustur(this);
 
         // androidx.lifecycle.ProcessLifecycleOwner: GeckoView çalışma zamanı bunu kullanır.
@@ -96,6 +97,28 @@ public class Uygulama extends Application {
         }
 
         Guncelleme.zamanla(this);
+    }
+
+    /**
+     * Tema tercihini uygular: sistem / açık / koyu.
+     * Android 12+ (API 31) setApplicationNightMode; daha eskide sistem ayarı geçerlidir.
+     */
+    public static void temaUygula(Context c) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                android.app.UiModeManager um =
+                        (android.app.UiModeManager) c.getSystemService(Context.UI_MODE_SERVICE);
+                if (um != null) {
+                    int t = Ayarlar.tema();
+                    int mod;
+                    if (t == Ayarlar.TEMA_ACIK) mod = android.app.UiModeManager.MODE_NIGHT_NO;
+                    else if (t == Ayarlar.TEMA_KOYU) mod = android.app.UiModeManager.MODE_NIGHT_YES;
+                    else mod = android.app.UiModeManager.MODE_NIGHT_AUTO;
+                    um.setApplicationNightMode(mod);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Ayarlara göre izleme engelleme yapılandırması. */

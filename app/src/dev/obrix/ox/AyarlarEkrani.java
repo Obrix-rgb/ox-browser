@@ -55,6 +55,25 @@ public class AyarlarEkrani extends Activity {
     private void arayuzKur() {
         baslik("OX Browser " + Guncelleme.mevcutAd(this), 20);
 
+        // ---- Görünüm ----
+        bolum("GÖRÜNÜM");
+        final String[] temaAdlari = {"Sistem (otomatik)", "Açık tema", "Koyu tema"};
+        secim("Tema", temaAdlari[Math.min(Ayarlar.tema(), 2)], new Runnable() {
+            @Override
+            public void run() {
+                new AlertDialog.Builder(AyarlarEkrani.this)
+                        .setTitle("Tema")
+                        .setItems(temaAdlari, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                Ayarlar.tema(w);
+                                Uygulama.temaUygula(AyarlarEkrani.this);
+                                recreate();
+                            }
+                        }).show();
+            }
+        });
+
         // ---- Gizlilik ----
         bolum("GİZLİLİK KALKANI");
         final String[] gizlilikAdlari = {"Standart", "Katı (önerilen)", "En katı"};
@@ -203,6 +222,15 @@ public class AyarlarEkrani extends Activity {
             }
         });
 
+        // ---- İndirilenler ----
+        bolum("İNDİRİLENLER");
+        eylem("İndirilen dosyaları yönet", new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(AyarlarEkrani.this, IndirmelerEkrani.class));
+            }
+        });
+
         // ---- Eklentiler ----
         bolum("EKLENTİLER");
         eylem("Eklentileri yönet", new Runnable() {
@@ -327,7 +355,7 @@ public class AyarlarEkrani extends Activity {
     private void bolum(String s) {
         TextView t = new TextView(this);
         t.setText(s);
-        t.setTextColor(renk(R.color.ox_turuncu));
+        t.setTextColor(renk(R.color.ox_mavi));
         t.setTextSize(12);
         t.setLetterSpacing(0.08f);
         t.setPadding(0, dp(20), 0, dp(6));
@@ -396,7 +424,7 @@ public class AyarlarEkrani extends Activity {
         k.addView(t);
         TextView d = new TextView(this);
         d.setText(deger + "  ›");
-        d.setTextColor(renk(R.color.ox_turuncu));
+        d.setTextColor(renk(R.color.ox_mavi));
         d.setTextSize(13);
         k.addView(d);
         k.setOnClickListener(new View.OnClickListener() {
@@ -424,12 +452,20 @@ public class AyarlarEkrani extends Activity {
         icerik.addView(t);
     }
 
-    /** Açık tema: durum çubuğu beyaz zemin + koyu simgeler. */
+    /** Durum çubuğu: zemin tema rengi, simgeler gece/gündüz moduna göre. */
     private void durumCubugu() {
-        getWindow().setStatusBarColor(renk(R.color.ox_zemin));
-        getWindow().setNavigationBarColor(renk(R.color.ox_zemin));
-        int f = getWindow().getDecorView().getSystemUiVisibility()
-                | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int zemin = renk(R.color.ox_zemin);
+        getWindow().setStatusBarColor(zemin);
+        getWindow().setNavigationBarColor(zemin);
+        boolean gece = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int f = getWindow().getDecorView().getSystemUiVisibility();
+        if (gece) {
+            f &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        } else {
+            f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
         getWindow().getDecorView().setSystemUiVisibility(f);
     }
 }

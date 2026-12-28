@@ -78,10 +78,11 @@ public final class Bildirim {
         try {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
+            boolean belirsiz = yuzde < 0;
             Notification.Builder b = new Notification.Builder(c, KANAL_INDIRME)
                     .setSmallIcon(R.drawable.ikon_bildirim)
                     .setContentTitle("İndiriliyor: " + ad)
-                    .setProgress(100, Math.max(0, Math.min(100, yuzde)), false)
+                    .setProgress(100, belirsiz ? 0 : Math.max(0, Math.min(100, yuzde)), belirsiz)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true);
             nm.notify(ID_INDIRME, b.build());

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Koyu tema -->
+    <color name="ox_zemin">#1B1B1F</color>
+    <color name="ox_yuzey">#292A2D</color>
+    <color name="ox_cizgi">#3C4043</color>
+    <color name="ox_metin">#E8EAED</color>
+    <color name="ox_ikincil">#9AA0A6</color>
+    <color name="ox_turuncu">#FF8A3D</color>
+    <color name="ox_mavi">#8AB4F8</color>
+    <color name="ox_cubuk">#202124</color>
+    <color name="ox_hap">#303134</color>
+    <color name="ox_sheet">#292A2D</color>
+    <color name="ox_kart">#2A2B30</color>
+    <color name="ox_kart_secili">#1F3355</color>
+    <color name="ox_secim">#33FFFFFF</color>
+    <color name="ox_karartma">#B3000000</color>
+    <color name="ox_koyu">#202124</color>
+    <color name="ox_koyu_yuzey">#35363A</color>
+    <color name="ox_koyu_metin">#E8EAED</color>
+    <color name="ox_koyu_ikincil">#9AA0A6</color>
+</resources>

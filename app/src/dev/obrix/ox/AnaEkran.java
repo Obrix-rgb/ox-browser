@@ -9,6 +9,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -22,7 +23,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -46,16 +46,16 @@ import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.StorageController;
 import org.mozilla.geckoview.WebResponse;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * OX Browser ana ekranı (Chrome tarzı arayüz).
+ * OX Browser ana ekranı.
  *
- * Üstte yuvarlak adres çubuğu, altta ana sayfa / yeni sekme / sekmeler / menü.
- * Hesap, sunucu, telemetri yoktur; geçmiş, yer imleri ve ayarlar cihazda kalır.
+ * Üstte yuvarlak adres çubuğu, altında web içeriği (ya da yerel başlangıç sayfası),
+ * altta ana sayfa · yeni sekme · sekmeler · menü çubuğu.
+ * Sekmeler ekranı IronFox tarzı kart ızgarasıdır; koyu tema sistem ayarına uyar.
  */
 public class AnaEkran extends Activity {
 
@@ -64,29 +64,31 @@ public class AnaEkran extends Activity {
 
     private GeckoRuntime rt;
 
-    // ---- arayüz ----
-    private FrameLayout kok;          // en dış katman (alt sayfa katmanı dahil)
-    private LinearLayout ana;         // dikey düzen
-    private LinearLayout ustDis;      // üst çubuk + ilerleme
-    private LinearLayout ustSatir;
-    private LinearLayout hap;         // yuvarlak adres çubuğu
+    // ---- görünümler ----
+    private FrameLayout kok;
+    private LinearLayout ana;
+    private LinearLayout ustDis;
+    private LinearLayout hap;
     private ImageView geriDugme;
     private ImageView siteDugmesi;
     private ImageView paylasDugmesi;
     private EditText adresKutusu;
     private ProgressBar ilerleme;
+    private FrameLayout icerikKatmani;
     private GeckoView gorunum;
+    private BaslangicSayfasi baslangic;
     private LinearLayout altCubuk;
     private ImageView anaDugmesi;
     private ImageView artiDugmesi;
     private ImageView menuDugmesi;
     private TextView sekmeSayaci;
-    private FrameLayout sayfaKatmani; // alt sayfa (bottom sheet) katmanı
+    private FrameLayout sayfaKatmani;   // alt sayfalar (bottom sheet)
+    private FrameLayout sekmeKatmani;   // sekmeler ekranı
 
     // ---- durum ----
     private final List<Sekme> sekmeler = new ArrayList<>();
     private int etkin = -1;
-    private boolean tamEkran;
+    private boolean guvenliEkran;
     private GeckoSession.PromptDelegate.FilePrompt bekleyenDosya;
     private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> bekleyenDosyaSonucu;
 
@@ -103,6 +105,7 @@ public class AnaEkran extends Activity {
         boolean yukleniyor;
         boolean geri;
         boolean ileri;
+        Bitmap kucukResim;
     }
 
     // ================================================================
@@ -141,8 +144,7 @@ public class AnaEkran extends Activity {
             String u = intent.getData().toString();
             Sekme t = etkinSekme();
             if (t != null && (t.baslangic || t.adres.isEmpty())) {
-                t.baslangic = false;
-                t.oturum.loadUri(u);
+                acAdres(u);
             } else {
                 yeniSekme(u, false, false);
             }
@@ -164,7 +166,11 @@ public class AnaEkran extends Activity {
     @Override
     public void onBackPressed() {
         if (AltSayfa.acikMi(sayfaKatmani)) {
-            sheetKapat();
+            AltSayfa.kapat(sayfaKatmani, null);
+            return;
+        }
+        if (SekmePaneli.acikMi(sekmeKatmani)) {
+            sekmePaneliKapat();
             return;
         }
         Sekme t = etkinSekme();
@@ -178,13 +184,14 @@ public class AnaEkran extends Activity {
     /** Motor başlatılamazsa gösterilen sade hata ekranı. */
     private void hataEkrani() {
         ScrollView sc = new ScrollView(this);
-        sc.setBackgroundColor(Color.WHITE);
+        sc.setBackgroundColor(Ui.renk(this, R.color.ox_zemin));
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(Ui.dp(this, 24), Ui.dp(this, 72), Ui.dp(this, 24), Ui.dp(this, 24));
-        l.addView(Ui.kalinMetin(this, "OX Browser açılamadı", 20, Color.parseColor("#202124")));
+        l.addView(Ui.kalinMetin(this, "OX Browser açılamadı", 20, Ui.renk(this, R.color.ox_metin)));
         TextView m = Ui.metin(this, "Tarayıcı motoru başlatılamadı.\n\n"
-                + (Uygulama.hata == null ? "Bilinmeyen hata" : Uygulama.hata), 13, Color.parseColor("#5F6368"));
+                + (Uygulama.hata == null ? "Bilinmeyen hata" : Uygulama.hata), 13,
+                Ui.renk(this, R.color.ox_ikincil));
         m.setPadding(0, Ui.dp(this, 12), 0, 0);
         l.addView(m);
         sc.addView(l);
@@ -200,7 +207,7 @@ public class AnaEkran extends Activity {
         int cubuk = Ui.renk(this, R.color.ox_cubuk);
 
         kok = new FrameLayout(this);
-        kok.setBackgroundColor(Color.WHITE);
+        kok.setBackgroundColor(Ui.renk(this, R.color.ox_zemin));
 
         ana = new LinearLayout(this);
         ana.setOrientation(LinearLayout.VERTICAL);
@@ -209,13 +216,15 @@ public class AnaEkran extends Activity {
         ana.setFocusableInTouchMode(true);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        getWindow().setStatusBarColor(cubuk);
+        getWindow().setNavigationBarColor(cubuk);
 
         // ---- üst çubuk ----
         ustDis = new LinearLayout(this);
         ustDis.setOrientation(LinearLayout.VERTICAL);
         ustDis.setBackgroundColor(cubuk);
 
-        ustSatir = new LinearLayout(this);
+        LinearLayout ustSatir = new LinearLayout(this);
         ustSatir.setOrientation(LinearLayout.HORIZONTAL);
         ustSatir.setGravity(Gravity.CENTER_VERTICAL);
         ustSatir.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 4));
@@ -223,13 +232,14 @@ public class AnaEkran extends Activity {
         hap = new LinearLayout(this);
         hap.setOrientation(LinearLayout.HORIZONTAL);
         hap.setGravity(Gravity.CENTER_VERTICAL);
-        hap.setBackground(Ui.yuvarlak(this, Color.WHITE, 24));
+        hap.setBackground(Ui.yuvarlak(this, Ui.renk(this, R.color.ox_hap), 24));
         hap.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
         hap.setMinimumHeight(Ui.dp(this, 46));
 
         geriDugme = Ui.ikon(this, R.drawable.ic_geri, 22, ikincil);
         geriDugme.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 44)));
         geriDugme.setScaleType(ImageView.ScaleType.CENTER);
+        geriDugme.setContentDescription("Geri");
         geriDugme.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -242,6 +252,7 @@ public class AnaEkran extends Activity {
         siteDugmesi = Ui.ikon(this, R.drawable.ic_ayar, 22, ikincil);
         siteDugmesi.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 28), Ui.dp(this, 44)));
         siteDugmesi.setScaleType(ImageView.ScaleType.CENTER);
+        siteDugmesi.setContentDescription("Site bilgisi");
         siteDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -293,6 +304,7 @@ public class AnaEkran extends Activity {
         paylasDugmesi = Ui.ikon(this, R.drawable.ic_paylas, 22, ikincil);
         paylasDugmesi.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 44)));
         paylasDugmesi.setScaleType(ImageView.ScaleType.CENTER);
+        paylasDugmesi.setContentDescription("Paylaş");
         paylasDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -311,12 +323,47 @@ public class AnaEkran extends Activity {
         ustDis.addView(ilerleme, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 3)));
         ana.addView(ustDis);
 
-        // ---- tarayıcı yüzeyi ----
-        gorunum = new GeckoView(this);
-        gorunum.setBackgroundColor(Color.WHITE);
-        ana.addView(gorunum, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        // ---- içerik: GeckoView + başlangıç sayfası ----
+        icerikKatmani = new FrameLayout(this);
+        icerikKatmani.setBackgroundColor(Ui.renk(this, R.color.ox_zemin));
 
-        // ---- alt çubuk (Chrome tarzı: ana sayfa · yeni sekme · sekmeler · menü) ----
+        gorunum = new GeckoView(this);
+        gorunum.setBackgroundColor(Ui.renk(this, R.color.ox_zemin));
+        icerikKatmani.addView(gorunum, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        baslangic = new BaslangicSayfasi(this, new BaslangicSayfasi.Dinleyici() {
+            @Override
+            public void ara(String metin) {
+                Sekme t = etkinSekme();
+                if (t == null) return;
+                String uri = coz(metin);
+                if (uri == null) return;
+                baslangic.temizle();
+                klavyeyiKapat();
+                sayfayaGit(t, uri);
+            }
+
+            @Override
+            public void motorSec() {
+                motorSayfasiAc();
+            }
+
+            @Override
+            public void kisayol(String adres) {
+                Sekme t = etkinSekme();
+                if (t == null) return;
+                sayfayaGit(t, adres);
+            }
+        });
+        baslangic.setVisibility(View.GONE);
+        icerikKatmani.addView(baslangic, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        ana.addView(icerikKatmani, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // ---- alt çubuk ----
         altCubuk = new LinearLayout(this);
         altCubuk.setOrientation(LinearLayout.HORIZONTAL);
         altCubuk.setGravity(Gravity.CENTER_VERTICAL);
@@ -324,18 +371,17 @@ public class AnaEkran extends Activity {
         altCubuk.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
 
         anaDugmesi = Ui.cubukDugmesi(this, R.drawable.ic_ana, ikincil);
+        anaDugmesi.setContentDescription("Ana sayfa");
         anaDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Sekme t = etkinSekme();
-                if (t == null) return;
-                if (!t.baslangic) baslangicYukle(t);
-                else yeniSekme(null, t.gizli, false);
+                anaDugmesiTikla();
             }
         });
         altCubuk.addView(anaDugmesi);
 
         artiDugmesi = Ui.cubukDugmesi(this, R.drawable.ic_arti, ikincil);
+        artiDugmesi.setContentDescription("Yeni sekme");
         artiDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -353,7 +399,7 @@ public class AnaEkran extends Activity {
         sekmeKabi.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                sekmelerSayfasiAc();
+                sekmePaneliAc();
             }
         });
         sekmeSayaci = Ui.kalinMetin(this, "1", 12, Ui.renk(this, R.color.ox_metin));
@@ -369,6 +415,7 @@ public class AnaEkran extends Activity {
         altCubuk.addView(sekmeKabi);
 
         menuDugmesi = Ui.cubukDugmesi(this, R.drawable.ic_menu, ikincil);
+        menuDugmesi.setContentDescription("Menü");
         menuDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -388,46 +435,28 @@ public class AnaEkran extends Activity {
         kok.addView(sayfaKatmani, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        sekmeKatmani = new FrameLayout(this);
+        sekmeKatmani.setVisibility(View.GONE);
+        kok.addView(sekmeKatmani, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         setContentView(kok);
         ana.requestFocus();
     }
 
-    /** Gizli sekmede koyu, normalde açık Chrome paleti. */
-    private void temaUygula(Sekme t) {
-        boolean koyu = t != null && t.gizli;
-        int cubuk = Ui.renk(this, koyu ? R.color.ox_koyu : R.color.ox_cubuk);
-        int hapZemin = Ui.renk(this, koyu ? R.color.ox_koyu_yuzey : R.color.ox_zemin);
-        int metin = Ui.renk(this, koyu ? R.color.ox_koyu_metin : R.color.ox_metin);
-        int ikincil = Ui.renk(this, koyu ? R.color.ox_koyu_ikincil : R.color.ox_ikincil);
-
-        ana.setBackgroundColor(cubuk);
-        ustDis.setBackgroundColor(cubuk);
-        ustSatir.setBackgroundColor(cubuk);
-        altCubuk.setBackgroundColor(cubuk);
-        hap.setBackground(Ui.yuvarlak(this, hapZemin, 24));
-        adresKutusu.setTextColor(metin);
-        adresKutusu.setHintTextColor(ikincil);
-        geriDugme.setColorFilter(ikincil);
-        siteDugmesi.setColorFilter(ikincil);
-        paylasDugmesi.setColorFilter(ikincil);
-        anaDugmesi.setColorFilter(ikincil);
-        artiDugmesi.setColorFilter(ikincil);
-        menuDugmesi.setColorFilter(ikincil);
-        sekmeSayaci.setTextColor(metin);
-        sekmeSayaci.setBackground(Ui.cerceveli(this, Color.TRANSPARENT, ikincil, 5, 1.8f));
-        gorunum.setBackgroundColor(Ui.renk(this, koyu ? R.color.ox_koyu : R.color.ox_zemin));
-
-        Window w = getWindow();
-        w.setStatusBarColor(cubuk);
-        w.setNavigationBarColor(cubuk);
-        View d = w.getDecorView();
-        int f = d.getSystemUiVisibility();
-        if (koyu) {
-            f &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    /** Ana sayfa düğmesi: sayfadaysa başlangıç sayfasına döner, zaten başlangıçtaysa yeni sekme açar. */
+    private void anaDugmesiTikla() {
+        Sekme t = etkinSekme();
+        if (t == null) return;
+        if (!t.baslangic) {
+            t.baslangic = true;
+            t.adres = "";
+            baslangic.motorTazele();
+            baslangic.temizle();
+            arayuzTazele();
         } else {
-            f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            baslangic.odaklan();
         }
-        d.setSystemUiVisibility(f);
     }
 
     // ================================================================
@@ -459,16 +488,26 @@ public class AnaEkran extends Activity {
         bagla(t);
         t.oturum.open(rt);
         sekmeler.add(t);
+
         if (arkaPlanda) {
-            t.oturum.setActive(false);
+            try {
+                t.oturum.setActive(false);
+            } catch (Throwable ignored) {
+            }
+            if (url != null && !url.isEmpty()) t.oturum.loadUri(url);
             sekmeSayaci.setText(String.valueOf(sekmeler.size()));
-        } else {
-            sekmeSec(sekmeler.size() - 1);
+            return t;
         }
-        if (url == null || url.isEmpty()) {
-            baslangicYukle(t);
+
+        sekmeSec(sekmeler.size() - 1);
+        if (url != null && !url.isEmpty()) {
+            sayfayaGit(t, url);
         } else {
-            t.oturum.loadUri(url);
+            t.baslangic = true;
+            t.adres = "";
+            baslangic.motorTazele();
+            baslangic.temizle();
+            arayuzTazele();
         }
         return t;
     }
@@ -485,9 +524,9 @@ public class AnaEkran extends Activity {
         Sekme t = sekmeler.get(sira);
         try {
             gorunum.setSession(t.oturum);
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            Uygulama.hata = "setSession: " + e;
         }
-        temaUygula(t);
         arayuzTazele();
     }
 
@@ -504,7 +543,6 @@ public class AnaEkran extends Activity {
             return;
         }
         if (sira < etkin) {
-            // aktif sekmeden önceki bir sekme kapandı: aktif sekme aynı kalır
             etkin--;
         } else if (sira == etkin) {
             etkin = -1;
@@ -514,12 +552,62 @@ public class AnaEkran extends Activity {
         sekmeSayaci.setText(String.valueOf(sekmeler.size()));
     }
 
+    private void tumuKapat() {
+        for (Sekme t : sekmeler) {
+            try {
+                t.oturum.close();
+            } catch (Throwable ignored) {
+            }
+        }
+        sekmeler.clear();
+        etkin = -1;
+        sekmePaneliKapat();
+        yeniSekme(null, false, false);
+    }
+
+    /** Sayfaya gider; başlangıç sayfası katmanını gizler, adres çubuğunu günceller. */
+    private void sayfayaGit(Sekme t, String uri) {
+        t.baslangic = false;
+        t.adres = uri;
+        t.baslik = "";
+        t.kalkan = 0;
+        arayuzTazele();
+        try {
+            t.oturum.loadUri(uri);
+        } catch (Throwable e) {
+            toast("Sayfa açılamadı");
+        }
+    }
+
     private void arayuzTazele() {
         Sekme t = etkinSekme();
         if (t == null) return;
+        if (baslangic != null) {
+            baslangic.setVisibility(t.baslangic ? View.VISIBLE : View.GONE);
+        }
         gosterAdres(t);
         geriDugme.setAlpha(t.geri ? 1f : 0.4f);
         sekmeSayaci.setText(String.valueOf(sekmeler.size()));
+        guvenlikGuncelle();
+    }
+
+    /** Gizli sekmede ekran görüntüsü / son uygulamalar önizlemesi engellenir. */
+    private void guvenlikGuncelle() {
+        boolean gerekli = false;
+        Sekme t = etkinSekme();
+        if (t != null && t.gizli) gerekli = true;
+        if (SekmePaneli.acikMi(sekmeKatmani)) {
+            for (Sekme s : sekmeler) {
+                if (s.gizli) gerekli = true;
+            }
+        }
+        if (gerekli == guvenliEkran) return;
+        guvenliEkran = gerekli;
+        if (gerekli) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
     }
 
     /** Adres çubuğunda gösterilecek kısa adres (alan adı kalın, yol gri). */
@@ -542,9 +630,8 @@ public class AnaEkran extends Activity {
         SpannableString sp = new SpannableString(tam);
         try {
             sp.setSpan(new StyleSpan(Typeface.BOLD), 0, host.length(), 0);
-            sp.setSpan(new ForegroundColorSpan(Ui.renk(this,
-                    t.gizli ? R.color.ox_koyu_ikincil : R.color.ox_ikincil)),
-                    host.length(), tam.length(), 0);
+            sp.setSpan(new ForegroundColorSpan(Ui.renk(this, R.color.ox_ikincil)),
+                    Math.min(host.length(), tam.length()), tam.length(), 0);
         } catch (Throwable ignored) {
         }
         adresKutusu.setText(sp);
@@ -559,15 +646,12 @@ public class AnaEkran extends Activity {
         if (t == null) return;
         String uri = coz(girdi);
         if (uri == null) return;
-        t.baslangic = false;
-        t.adres = uri;
         adresKutusu.clearFocus();
         klavyeyiKapat();
-        gosterAdres(t);
-        t.oturum.loadUri(uri);
+        sayfayaGit(t, uri);
     }
 
-    /** Girilen metin adres mi arama mı? */
+    /** Girilen metin adres mi arama mı? Adres değilse seçili arama motorunda arar. */
     private String coz(String girdi) {
         String s = girdi == null ? "" : girdi.trim();
         if (s.isEmpty()) return null;
@@ -583,72 +667,15 @@ public class AnaEkran extends Activity {
         return Ayarlar.aramaAdresi(s);
     }
 
-    private void baslangicYukle(final Sekme t) {
-        t.baslangic = true;
-        t.adres = "";
-        t.baslik = "";
-        String html = baslangicHtml(t.gizli);
-        try {
-            t.oturum.load(new GeckoSession.Loader()
-                    .data(html, "text/html")
-                    .flags(GeckoSession.LOAD_FLAGS_FORCE_ALLOW_DATA_URI));
-        } catch (Throwable ignored) {
-        }
-        if (t == etkinSekme()) gosterAdres(t);
-    }
-
-    /** Başlangıç sayfası (chrome://newtab tarzı, cihazda üretilen HTML). */
-    private String baslangicHtml(boolean koyu) {
-        String zemin = koyu ? "#202124" : "#ffffff";
-        String metin = koyu ? "#E8EAED" : "#202124";
-        String ikincil = koyu ? "#9AA0A6" : "#5F6368";
-        String daire = koyu ? "#35363A" : "#F1F3F4";
-        StringBuilder sb = new StringBuilder();
-        sb.append("<!doctype html><html><head><meta charset='utf-8'>")
-                .append("<meta name='viewport' content='width=device-width,initial-scale=1'>")
-                .append("<style>")
-                .append("html,body{margin:0;padding:0;height:100%;background:").append(zemin)
-                .append(";color:").append(metin).append(";font-family:-apple-system,Roboto,sans-serif}")
-                .append(".kutu{display:flex;flex-direction:column;align-items:center;padding-top:20vh}")
-                .append(".logo{font-size:64px;font-weight:800;letter-spacing:-3px;line-height:1}")
-                .append(".logo i{font-style:normal;color:#FF6A00}")
-                .append(".alt{color:").append(ikincil).append(";font-size:13px;margin-top:10px}")
-                .append(".izgara{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 14px;")
-                .append("margin-top:40px;padding:0 22px;width:100%;box-sizing:border-box;max-width:430px}")
-                .append("a{text-decoration:none;color:").append(metin).append(";font-size:12px;")
-                .append("text-align:center;display:block}")
-                .append(".daire{width:46px;height:46px;border-radius:50%;background:").append(daire)
-                .append(";display:flex;align-items:center;justify-content:center;font-size:18px;")
-                .append("font-weight:600;color:").append(ikincil).append(";margin:0 auto 6px}")
-                .append("</style></head><body><div class='kutu'>")
-                .append("<div class='logo'>O<i>X</i></div>")
-                .append("<div class='alt'>Gizlilik odaklı tarayıcı</div>")
-                .append("<div class='izgara'>")
-                .append(kisayol("https://www.google.com", "G", "Google"))
-                .append(kisayol("https://www.youtube.com", "Y", "YouTube"))
-                .append(kisayol("https://tr.wikipedia.org", "W", "Vikipedi"))
-                .append(kisayol("https://github.com", "H", "GitHub"))
-                .append(kisayol("https://duckduckgo.com", "D", "DuckDuckGo"))
-                .append(kisayol("https://x.com", "X", "X"))
-                .append(kisayol("https://www.instagram.com", "I", "Instagram"))
-                .append(kisayol("https://www.reddit.com", "R", "Reddit"))
-                .append("</div></div></body></html>");
-        return sb.toString();
-    }
-
-    private String kisayol(String adres, String harf, String ad) {
-        return "<a href='" + adres + "'><div class='daire'>" + harf + "</div>" + ad + "</a>";
-    }
-
-    /** Açık sayfanın tam adresine git. */
+    /** Açık sayfanın tam adresine git (kısayol, geçmiş, yer imi). */
     private void acAdres(String url) {
         Sekme t = etkinSekme();
         if (t == null) {
             yeniSekme(url, false, false);
             return;
         }
-        t.baslangic = false;
-        t.oturum.loadUri(url);
+        baslangic.temizle();
+        sayfayaGit(t, url);
     }
 
     private void masaustuDegistir(final Sekme t) {
@@ -669,13 +696,13 @@ public class AnaEkran extends Activity {
             eski.close();
         } catch (Throwable ignored) {
         }
-        if (adres == null || adres.isEmpty() || t.baslangic) baslangicYukle(t);
-        else t.oturum.loadUri(adres);
+        if (adres != null && !adres.isEmpty() && !t.baslangic) {
+            t.oturum.loadUri(adres);
+        }
         toast(yeni ? "Masaüstü sitesi açık" : "Masaüstü sitesi kapalı");
     }
 
     private void tamEkranAyarla(boolean girdi) {
-        tamEkran = girdi;
         int g = girdi ? View.GONE : View.VISIBLE;
         ustDis.setVisibility(g);
         altCubuk.setVisibility(g);
@@ -693,13 +720,19 @@ public class AnaEkran extends Activity {
             public void onLocationChange(GeckoSession s, String url,
                                          List<GeckoSession.PermissionDelegate.ContentPermission> perms,
                                          Boolean ayniBelge) {
-                if (t.oturum != s) return;
-                boolean baslangic = url != null && url.startsWith("data:");
-                t.baslangic = baslangic;
-                t.adres = (baslangic || url == null) ? "" : url;
-                if (t == etkinSekme() && !adresKutusu.hasFocus()) gosterAdres(t);
-                if (!baslangic && url != null && url.startsWith("http") && !t.gizli) {
-                    // geçmiş dosyasına yazmak UI iş parçacığını meşgul etmesin
+                if (t.oturum != s || url == null) return;
+                if (url.startsWith("about:blank")) return;
+                if (url.startsWith("data:")) {
+                    // web içeriğiyle açılan data: sayfaları gezinme sayılır
+                    t.baslangic = false;
+                    t.adres = "";
+                    if (t == etkinSekme()) arayuzTazele();
+                    return;
+                }
+                t.baslangic = false;
+                t.adres = url;
+                if (t == etkinSekme()) arayuzTazele();
+                if (url.startsWith("http") && !t.gizli) {
                     final Context uyg = getApplicationContext();
                     final String gecmisAdres = url;
                     final String gecmisBaslik = t.baslik;
@@ -716,7 +749,7 @@ public class AnaEkran extends Activity {
             public void onCanGoBack(GeckoSession s, boolean olur) {
                 if (t.oturum != s) return;
                 t.geri = olur;
-                if (t == etkinSekme()) arayuzTazele();
+                if (t == etkinSekme()) geriDugme.setAlpha(olur ? 1f : 0.4f);
             }
 
             @Override
@@ -810,8 +843,12 @@ public class AnaEkran extends Activity {
 
             @Override
             public void onExternalResponse(GeckoSession s, WebResponse yanit) {
-                Indirme.baslat(AnaEkran.this, yanit);
-                toast("İndirme başladı");
+                // PDF, APK, zip, resim... tüm dosya indirmeleri buradan geçer
+                try {
+                    Indirme.baslat(getApplicationContext(), yanit);
+                    toast("İndirme başladı");
+                } catch (Throwable ignored) {
+                }
             }
 
             @Override
@@ -848,14 +885,12 @@ public class AnaEkran extends Activity {
             @Override
             public void onAndroidPermissionsRequest(GeckoSession session, String[] permissions,
                                                     final Callback callback) {
-                // Kamera/mikrofon gibi Android izinleri bu sürümde verilmez.
                 callback.reject();
             }
 
             @Override
             public GeckoResult<Integer> onContentPermissionRequest(final GeckoSession session,
                                                                    final ContentPermission perm) {
-                // Konum: Android iznimiz yok → reddet. Otomatik oynatma: izin ver.
                 if (perm.permission == PERMISSION_GEOLOCATION) {
                     return GeckoResult.fromValue(ContentPermission.VALUE_DENY);
                 }
@@ -1109,26 +1144,42 @@ public class AnaEkran extends Activity {
     }
 
     // ================================================================
-    // alt sayfalar
+    // alt sayfalar (menü, motor seçimi, site bilgisi, geçmiş, yer imleri)
     // ================================================================
-
-    private void sheetKapat() {
-        AltSayfa.kapat(sayfaKatmani, null);
-    }
 
     private Runnable kapatKomutu() {
         return new Runnable() {
             @Override
             public void run() {
-                sheetKapat();
+                AltSayfa.kapat(sayfaKatmani, null);
             }
         };
+    }
+
+    /** Arama motoru seçimi: başlangıç sayfasındaki simgeden ve menüden açılır. */
+    private void motorSayfasiAc() {
+        List<AltSayfa.Madde> m = new ArrayList<>();
+        int seciliMotor = Ayarlar.aramaMotoru();
+        for (int i = 0; i < Ayarlar.ARAMA_MOTORLARI.length; i++) {
+            final int sira = i;
+            String[] motor = Ayarlar.ARAMA_MOTORLARI[i];
+            m.add(new AltSayfa.Madde(R.drawable.ic_arama, motor[0],
+                    i == seciliMotor ? "Şu anki arama motoru" : null, i == seciliMotor,
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            Ayarlar.aramaMotoru(sira);
+                            baslangic.motorTazele();
+                            toast("Arama motoru: " + Ayarlar.aramaMotoruAdi());
+                        }
+                    }));
+        }
+        AltSayfa.ac(this, sayfaKatmani, "Arama motoru", AltSayfa.maddeler(this, m, kapatKomutu()), null);
     }
 
     private void menuSayfasiAc() {
         final Sekme t = etkinSekme();
         if (t == null) return;
-        final boolean koyu = t.gizli;
         List<AltSayfa.Madde> m = new ArrayList<>();
         m.add(new AltSayfa.Madde(R.drawable.ic_arti, "Yeni sekme", null, false, new Runnable() {
             @Override
@@ -1158,7 +1209,7 @@ public class AnaEkran extends Activity {
         m.add(new AltSayfa.Madde(R.drawable.ic_indir, "İndirilenler", null, false, new Runnable() {
             @Override
             public void run() {
-                indirmelerSayfasiAc();
+                startActivity(new Intent(AnaEkran.this, IndirmelerEkrani.class));
             }
         }));
         m.add(new AltSayfa.Madde(R.drawable.ic_eklenti, "Eklentiler", null, false, new Runnable() {
@@ -1167,6 +1218,13 @@ public class AnaEkran extends Activity {
                 startActivity(new Intent(AnaEkran.this, EklentiEkrani.class));
             }
         }));
+        m.add(new AltSayfa.Madde(R.drawable.ic_arama, "Arama motoru", Ayarlar.aramaMotoruAdi(), false,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        motorSayfasiAc();
+                    }
+                }));
         m.add(AltSayfa.Madde.ayirici());
         m.add(new AltSayfa.Madde(R.drawable.ic_bul, "Sayfada bul", null, false, new Runnable() {
             @Override
@@ -1195,14 +1253,6 @@ public class AnaEkran extends Activity {
                 paylas();
             }
         }));
-        if (t.ileri) {
-            m.add(new AltSayfa.Madde(R.drawable.ic_ileri, "İleri", null, false, new Runnable() {
-                @Override
-                public void run() {
-                    t.oturum.goForward();
-                }
-            }));
-        }
         m.add(new AltSayfa.Madde(R.drawable.ic_yenile, "Yenile", null, false, new Runnable() {
             @Override
             public void run() {
@@ -1225,83 +1275,12 @@ public class AnaEkran extends Activity {
                 guncellemeDenetle();
             }
         }));
-        AltSayfa.ac(this, sayfaKatmani, "Menü", koyu, AltSayfa.maddeler(this, m, koyu, kapatKomutu()), null);
-    }
-
-    private void sekmelerSayfasiAc() {
-        Sekme t = etkinSekme();
-        final boolean koyu = t != null && t.gizli;
-        final int metin = Ui.renk(this, koyu ? R.color.ox_koyu_metin : R.color.ox_metin);
-        final int ikincil = Ui.renk(this, koyu ? R.color.ox_koyu_ikincil : R.color.ox_ikincil);
-        AltSayfa.ac(this, sayfaKatmani, "Sekmeler (" + sekmeler.size() + ")", koyu, new AltSayfa.Saglayici() {
-            @Override
-            public int adet() {
-                return sekmeler.size();
-            }
-
-            @Override
-            public View gorunum(int sira, View donustur, ViewGroup ana) {
-                final Sekme s = sekmeler.get(sira);
-                LinearLayout satir = new LinearLayout(AnaEkran.this);
-                satir.setOrientation(LinearLayout.HORIZONTAL);
-                satir.setGravity(Gravity.CENTER_VERTICAL);
-                satir.setPadding(Ui.dp(AnaEkran.this, 18), Ui.dp(AnaEkran.this, 12),
-                        Ui.dp(AnaEkran.this, 10), Ui.dp(AnaEkran.this, 12));
-
-                boolean secili = s == etkinSekme();
-                LinearLayout yazi = new LinearLayout(AnaEkran.this);
-                yazi.setOrientation(LinearLayout.VERTICAL);
-                TextView ad = Ui.metin(AnaEkran.this,
-                        s.baslik == null || s.baslik.isEmpty() ? "Yeni sekme" : s.baslik, 15.5f,
-                        metin);
-                ad.setSingleLine(true);
-                ad.setEllipsize(TextUtils.TruncateAt.END);
-                yazi.addView(ad);
-                String altMetin = s.gizli ? "Gizli sekme"
-                        : (s.adres == null || s.adres.isEmpty() ? "Başlangıç sayfası" : kisaAdres(s.adres));
-                TextView alt = Ui.metin(AnaEkran.this, altMetin, 12, ikincil);
-                alt.setSingleLine(true);
-                yazi.addView(alt);
-                satir.addView(yazi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-                if (secili) {
-                    TextView im = Ui.kalinMetin(AnaEkran.this, "●", 11, Ui.renk(AnaEkran.this, R.color.ox_mavi));
-                    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    ilp.rightMargin = Ui.dp(AnaEkran.this, 10);
-                    satir.addView(im, ilp);
-                }
-
-                ImageView kapatD = Ui.ikon(AnaEkran.this, R.drawable.ic_kapat, 20, ikincil);
-                LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
-                        Ui.dp(AnaEkran.this, 36), Ui.dp(AnaEkran.this, 36));
-                kapatD.setLayoutParams(klp);
-                kapatD.setScaleType(ImageView.ScaleType.CENTER);
-                kapatD.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        int i = sekmeler.indexOf(s);
-                        if (i >= 0) sekmeKapat(i);
-                        sekmelerSayfasiAc();
-                    }
-                });
-                satir.addView(kapatD);
-                return satir;
-            }
-
-            @Override
-            public void tiklandi(int sira) {
-                if (sira < 0 || sira >= sekmeler.size()) return;
-                sheetKapat();
-                sekmeSec(sira);
-            }
-        }, null);
+        AltSayfa.ac(this, sayfaKatmani, "Menü", AltSayfa.maddeler(this, m, kapatKomutu()), null);
     }
 
     private void siteSayfasiAc() {
         final Sekme t = etkinSekme();
         if (t == null) return;
-        final boolean koyu = t.gizli;
         List<AltSayfa.Madde> m = new ArrayList<>();
         m.add(new AltSayfa.Madde(R.drawable.ic_kilit,
                 t.baslangic ? "Başlangıç sayfası" : (t.guvenli ? "Güvenli bağlantı" : "Bağlantı güvenli değil"),
@@ -1339,8 +1318,7 @@ public class AnaEkran extends Activity {
                 startActivity(new Intent(AnaEkran.this, AyarlarEkrani.class));
             }
         }));
-        AltSayfa.ac(this, sayfaKatmani, hostAdi(t.adres), koyu,
-                AltSayfa.maddeler(this, m, koyu, kapatKomutu()), null);
+        AltSayfa.ac(this, sayfaKatmani, hostAdi(t.adres), AltSayfa.maddeler(this, m, kapatKomutu()), null);
     }
 
     private void kalkanSayfasiAc(final Sekme t) {
@@ -1364,8 +1342,8 @@ public class AnaEkran extends Activity {
                                 @Override
                                 public void run() {
                                     AltSayfa.ac(AnaEkran.this, sayfaKatmani,
-                                            "Kalkan — " + t.kalkan + " engellendi", t.gizli,
-                                            AltSayfa.maddeler(AnaEkran.this, m, t.gizli, kapatKomutu()), null);
+                                            "Kalkan — " + t.kalkan + " engellendi",
+                                            AltSayfa.maddeler(AnaEkran.this, m, kapatKomutu()), null);
                                 }
                             });
                         }
@@ -1400,15 +1378,14 @@ public class AnaEkran extends Activity {
         }
         if (m.isEmpty()) m.add(new AltSayfa.Madde(R.drawable.ic_gecmis, "Geçmiş boş", null, false, null));
         m.add(AltSayfa.Madde.ayirici());
-        m.add(new AltSayfa.Madde(R.drawable.ic_kapat, "Geçmişi temizle", null, false, new Runnable() {
+        m.add(new AltSayfa.Madde(R.drawable.ic_sil, "Geçmişi temizle", null, false, new Runnable() {
             @Override
             public void run() {
                 Depo.gecmisiTemizle(AnaEkran.this);
                 toast("Geçmiş temizlendi");
             }
         }));
-        AltSayfa.ac(this, sayfaKatmani, "Geçmiş", false,
-                AltSayfa.maddeler(this, m, false, kapatKomutu()), null);
+        AltSayfa.ac(this, sayfaKatmani, "Geçmiş", AltSayfa.maddeler(this, m, kapatKomutu()), null);
     }
 
     private void yerImleriSayfasiAc() {
@@ -1426,40 +1403,7 @@ public class AnaEkran extends Activity {
         if (m.isEmpty()) {
             m.add(new AltSayfa.Madde(R.drawable.ic_yildiz, "Henüz yer imi yok", "Menüden ekleyebilirsin", false, null));
         }
-        AltSayfa.ac(this, sayfaKatmani, "Yer imleri", false,
-                AltSayfa.maddeler(this, m, false, kapatKomutu()), null);
-    }
-
-    private void indirmelerSayfasiAc() {
-        final List<File> dosyalar = Indirme.dosyalar(this);
-        List<AltSayfa.Madde> m = new ArrayList<>();
-        for (final File f : dosyalar) {
-            String boyut = (f.length() / 1024) + " KB";
-            m.add(new AltSayfa.Madde(R.drawable.ic_indir, f.getName(), boyut, false, new Runnable() {
-                @Override
-                public void run() {
-                    dosyaAc(f);
-                }
-            }));
-        }
-        if (m.isEmpty()) m.add(new AltSayfa.Madde(R.drawable.ic_indir, "İndirilen dosya yok", null, false, null));
-        AltSayfa.ac(this, sayfaKatmani, "İndirilenler", false,
-                AltSayfa.maddeler(this, m, false, kapatKomutu()), null);
-    }
-
-    private void dosyaAc(File f) {
-        try {
-            if (f.getName().toLowerCase(Locale.ROOT).endsWith(".apk")) {
-                startActivity(Indirme.kurulumNiyeti(this, f));
-            } else {
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setDataAndType(DosyaSaglayici.uri(f), "application/octet-stream");
-                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(Intent.createChooser(i, "Aç"));
-            }
-        } catch (Exception e) {
-            toast("Açılamadı");
-        }
+        AltSayfa.ac(this, sayfaKatmani, "Yer imleri", AltSayfa.maddeler(this, m, kapatKomutu()), null);
     }
 
     private void sayfadaBul() {
@@ -1493,6 +1437,135 @@ public class AnaEkran extends Activity {
                     }
                 })
                 .show();
+    }
+
+    // ================================================================
+    // sekmeler ekranı (IronFox tarzı kart ızgarası)
+    // ================================================================
+
+    private void sekmePaneliAc() {
+        if (SekmePaneli.acikMi(sekmeKatmani)) return;
+        Sekme t = etkinSekme();
+        if (t == null || t.baslangic) {
+            sekmePaneliGoster();
+            return;
+        }
+        // etkin sekmenin küçük resmini yakalamayı dene (başarısız olursa yine de aç)
+        final boolean[] bitti = {false};
+        final Runnable bitir = new Runnable() {
+            @Override
+            public void run() {
+                if (bitti[0]) return;
+                bitti[0] = true;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isFinishing() && !isDestroyed()) sekmePaneliGoster();
+                    }
+                });
+            }
+        };
+        try {
+            final Sekme hedef = t;
+            gorunum.capturePixels().accept(
+                    new GeckoResult.Consumer<Bitmap>() {
+                        @Override
+                        public void accept(Bitmap bm) {
+                            try {
+                                if (bm != null) hedef.kucukResim = kucult(bm);
+                            } catch (Throwable ignored) {
+                            }
+                            bitir.run();
+                        }
+                    },
+                    new GeckoResult.Consumer<Throwable>() {
+                        @Override
+                        public void accept(Throwable e) {
+                            bitir.run();
+                        }
+                    });
+            // güvenlik ağı: 350 ms içinde yanıt gelmezse yine aç
+            new android.os.Handler(getMainLooper()).postDelayed(bitir, 350);
+        } catch (Throwable e) {
+            sekmePaneliGoster();
+        }
+    }
+
+    private Bitmap kucult(Bitmap bm) {
+        try {
+            int hedefW = 360;
+            int h = (int) (bm.getHeight() * (hedefW / (float) bm.getWidth()));
+            if (h < 1) h = 1;
+            return Bitmap.createScaledBitmap(bm, hedefW, h, true);
+        } catch (Throwable e) {
+            return bm;
+        }
+    }
+
+    private void sekmePaneliGoster() {
+        List<SekmePaneli.SekmeBilgi> liste = new ArrayList<>();
+        for (int i = 0; i < sekmeler.size(); i++) {
+            Sekme s = sekmeler.get(i);
+            SekmePaneli.SekmeBilgi b = new SekmePaneli.SekmeBilgi();
+            b.baslik = s.baslik;
+            b.adres = s.adres;
+            b.gizli = s.gizli;
+            b.etkin = (i == etkin);
+            b.resim = s.kucukResim;
+            liste.add(b);
+        }
+        SekmePaneli.ac(this, sekmeKatmani, liste, new SekmePaneli.Dinleyici() {
+            @Override
+            public void sec(int sira) {
+                sekmePaneliKapat();
+                sekmeSec(sira);
+            }
+
+            @Override
+            public void kapat(int sira) {
+                sekmeKapat(sira);
+                if (sekmeler.isEmpty()) {
+                    sekmePaneliKapat();
+                } else {
+                    SekmePaneli.kapat(sekmeKatmani, null);
+                    guvenlikGuncelle();
+                    sekmePaneliGoster();
+                }
+            }
+
+            @Override
+            public void yeniSekme(boolean gizli) {
+                sekmePaneliKapat();
+                AnaEkran.this.yeniSekme(null, gizli, false);
+            }
+
+            @Override
+            public void tumuKapat() {
+                new AlertDialog.Builder(AnaEkran.this)
+                        .setTitle("Tüm sekmeler kapatılsın mı?")
+                        .setMessage(sekmeler.size() + " sekme kapatılacak.")
+                        .setPositiveButton("Kapat", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                tumuKapat();
+                            }
+                        })
+                        .setNegativeButton("İptal", null)
+                        .show();
+            }
+
+            @Override
+            public void arama() {
+                sekmePaneliKapat();
+                adresKutusu.requestFocus();
+            }
+        }, null);
+        guvenlikGuncelle();
+    }
+
+    private void sekmePaneliKapat() {
+        SekmePaneli.kapat(sekmeKatmani, null);
+        guvenlikGuncelle();
     }
 
     // ================================================================
@@ -1579,13 +1652,17 @@ public class AnaEkran extends Activity {
     private void klavyeyiKapat() {
         try {
             InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (im != null) im.hideSoftInputFromWindow(adresKutusu.getWindowToken(), 0);
+            if (im != null) im.hideSoftInputFromWindow(getCurrentFocus() == null
+                    ? null : getCurrentFocus().getWindowToken(), 0);
         } catch (Throwable ignored) {
         }
     }
 
     private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+        try {
+            Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+        } catch (Throwable ignored) {
+        }
     }
 
     private String kisaAdres(String uri) {

@@ -13,13 +13,13 @@ public final class Ayarlar {
     public static final int GIZLILIK_KATI = 1;
     public static final int GIZLILIK_EN_KATI = 2;
 
-    /** Arama motorları: {ad, sorgu şablonu}. */
+    /** Arama motorları: {ad, sorgu şablonu, kısa harf}. Varsayılan: DuckDuckGo (#0). */
     public static final String[][] ARAMA_MOTORLARI = {
-            {"DuckDuckGo", "https://duckduckgo.com/?q=%s"},
-            {"Startpage", "https://www.startpage.com/sp/search?query=%s"},
-            {"Brave Search", "https://search.brave.com/search?q=%s"},
-            {"Mojeek", "https://www.mojeek.com/search?q=%s"},
-            {"Google", "https://www.google.com/search?q=%s"},
+            {"DuckDuckGo", "https://duckduckgo.com/?q=%s", "D"},
+            {"Startpage", "https://www.startpage.com/sp/search?query=%s", "S"},
+            {"Brave Search", "https://search.brave.com/search?q=%s", "B"},
+            {"Mojeek", "https://www.mojeek.com/search?q=%s", "M"},
+            {"Google", "https://www.google.com/search?q=%s", "G"},
     };
 
     private static SharedPreferences p;
@@ -107,7 +107,7 @@ public final class Ayarlar {
     }
 
     public static int aramaMotoru() {
-        return p().getInt("arama_motoru", 4);
+        return p().getInt("arama_motoru", 0);
     }
 
     public static void aramaMotoru(int v) {
@@ -136,6 +136,31 @@ public final class Ayarlar {
 
     public static void atlananSurum(String v) {
         p().edit().putString("atlanan_surum", v).apply();
+    }
+
+    // ---- Tema: 0 sistem, 1 açık, 2 koyu ----
+    public static final int TEMA_SISTEM = 0;
+    public static final int TEMA_ACIK = 1;
+    public static final int TEMA_KOYU = 2;
+
+    public static int tema() {
+        return p().getInt("tema", TEMA_SISTEM);
+    }
+
+    public static void tema(int v) {
+        p().edit().putInt("tema", v).apply();
+    }
+
+    /** Seçili arama motorunun adı. */
+    public static String aramaMotoruAdi() {
+        int i = Math.max(0, Math.min(aramaMotoru(), ARAMA_MOTORLARI.length - 1));
+        return ARAMA_MOTORLARI[i][0];
+    }
+
+    /** Seçili arama motorunun kısa harfi. */
+    public static String aramaMotoruHarfi() {
+        int i = Math.max(0, Math.min(aramaMotoru(), ARAMA_MOTORLARI.length - 1));
+        return ARAMA_MOTORLARI[i].length > 2 ? ARAMA_MOTORLARI[i][2] : "?";
     }
 
     public static String aramaAdresi(String sorgu) {
