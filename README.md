@@ -9,7 +9,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.7.0 (versionCode 27000) |
+| Sürüm | 2.7.1 (versionCode 27001) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
@@ -146,6 +146,16 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.7.1** —
+  - **Başka siteye açılan bağlantılar (target=_blank / window.open) uygulamayı kapatmıyor**:
+    `onNewSession` GeckoView'a **açılmış** bir `GeckoSession` döndürüyordu; GeckoView ise burada
+    *açılmamış* oturum bekler ve açıksa `AssertionError: Must use an unopened GeckoSession
+    instance` fırlatır → süreç kapanıyordu. Artık yeni (açılmamış) oturum döndürülür, GeckoView
+    onu kendisi açar; uygulama oturumu açıldıktan sonra sekmeye dönüştürüp **öne alır**
+    (masaüstü modu ve gizlilik durumu korunur). Hata olursa istek reddedilir, uygulama çalışır.
+  - `yeniSekme` artık arka plan seçeneği taşımıyor (eski arka plan yolu GeckoView geri
+    çağrımından UI'ye dokunuyordu); geri tuşu/sekme seçimi davranışı aynı.
+
 - **2.7.0** —
   - **Eklentiler ekranı yenilendi** (`EklentiEkrani.java`): üstte **“Firefox Eklentilerini keşfet”**
     kartı — `addons.mozilla.org` sayfasını OX Browser'da açar; altında “Kurulu eklentiler”
@@ -201,7 +211,7 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.7.0)
+## Bilinen sınırlar (2.7.1)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

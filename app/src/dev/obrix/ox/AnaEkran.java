@@ -139,7 +139,7 @@ public class AnaEkran extends Activity {
         if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
             ilk = i.getData().toString();
         }
-        yeniSekme(ilk, false, false);
+        yeniSekme(ilk, false);
     }
 
     @Override
@@ -152,7 +152,7 @@ public class AnaEkran extends Activity {
             if (t != null && (t.baslangic || t.adres.isEmpty())) {
                 acAdres(u);
             } else {
-                yeniSekme(u, false, false);
+                yeniSekme(u, false);
             }
         }
     }
@@ -397,7 +397,7 @@ public class AnaEkran extends Activity {
             @Override
             public void onClick(View v) {
                 Sekme t = etkinSekme();
-                yeniSekme(null, t != null && t.gizli, false);
+                yeniSekme(null, t != null && t.gizli);
             }
         });
         altCubuk.addView(artiDugmesi);
@@ -583,7 +583,7 @@ public class AnaEkran extends Activity {
             if (t != null && t.baslangic) {
                 gezin(url);
             } else {
-                yeniSekme(url, false, false);
+                yeniSekme(url, false);
             }
             if (guncellemeCubugu != null) guncellemeCubugu.setVisibility(View.GONE);
             toast("OX Browser indiriliyor…");
@@ -629,23 +629,50 @@ public class AnaEkran extends Activity {
                 .build();
     }
 
-    private Sekme yeniSekme(String url, boolean gizli, boolean arkaPlanda) {
+    /**
+     * onNewSession ile verilen oturumu, GeckoView onu açtıktan sonra gerçek bir sekmeye dönüştürür.
+     * GeckoView açma işini kendi yaptığı için burada open() çağrlmaz; yalnız oturum açık hâle
+     * gelene kadar kısa aralıklarla beklenir, sonra delege ve arayüz bağlanır.
+     */
+    private void yeniSekmeyiSahiplen(final Sekme nt, final int deneme) {
+        uiYap(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (nt == null || nt.oturum == null) return;
+                    if (!nt.oturum.isOpen()) {
+                        // GeckoView oturumu açmadıysa (istek iptal olmuş olabilir) birkac kez bekle
+                        if (deneme < 40) {
+                            new android.os.Handler(getMainLooper()).postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    yeniSekmeyiSahiplen(nt, deneme + 1);
+                                }
+                            }, 50);
+                        }
+                        return;
+                    }
+                    // aynı oturum zaten bir sekmeye bağlanmışsa tekrar ekleme
+                    if (sekmeler.contains(nt)) return;
+                    for (Sekme x : sekmeler) {
+                        if (x.oturum == nt.oturum) return;
+                    }
+                    sekmeler.add(nt);
+                    sekmeSec(sekmeler.size() - 1);
+                } catch (Throwable e) {
+                    Cokme.kaydet(e);
+                }
+            }
+        });
+    }
+
+    private Sekme yeniSekme(String url, boolean gizli) {
         final Sekme t = new Sekme();
         t.gizli = gizli;
         t.oturum = new GeckoSession(oturumAyarlari(gizli, false));
         bagla(t);
         t.oturum.open(rt);
         sekmeler.add(t);
-
-        if (arkaPlanda) {
-            try {
-                t.oturum.setActive(false);
-            } catch (Throwable ignored) {
-            }
-            if (url != null && !url.isEmpty()) t.oturum.loadUri(url);
-            sekmeSayaci.setText(String.valueOf(sekmeler.size()));
-            return t;
-        }
 
         sekmeSec(sekmeler.size() - 1);
         if (url != null && !url.isEmpty()) {
@@ -687,7 +714,7 @@ public class AnaEkran extends Activity {
         }
         if (sekmeler.isEmpty()) {
             etkin = -1;
-            yeniSekme(null, false, false);
+            yeniSekme(null, false);
             return;
         }
         if (sira < etkin) {
@@ -710,7 +737,7 @@ public class AnaEkran extends Activity {
         sekmeler.clear();
         etkin = -1;
         sekmePaneliKapat();
-        yeniSekme(null, false, false);
+        yeniSekme(null, false);
     }
 
     /** Sayfaya gider; başlangıç sayfası katmanını gizler, adres çubuğunu günceller. */
@@ -819,7 +846,7 @@ public class AnaEkran extends Activity {
     private void acAdres(String url) {
         Sekme t = etkinSekme();
         if (t == null) {
-            yeniSekme(url, false, false);
+            yeniSekme(url, false);
             return;
         }
         baslangic.temizle();
@@ -927,10 +954,30 @@ public class AnaEkran extends Activity {
             }
 
             @Override
-            public GeckoResult<GeckoSession> onNewSession(GeckoSession s, String uri) {
-                // target=_blank / window.open: arka planda yeni sekme, aktif sekme değişmez
-                Sekme yeni = yeniSekme(uri, t.gizli, true);
-                return GeckoResult.fromValue(yeni.oturum);
+            public GeckoResult<GeckoSession> onNewSession(final GeckoSession s, String uri) {
+                // target=_blank / window.open: GeckoView burada AÇILMAMIŞ bir GeckoSession
+                // bekler ve oturumu kendisi açar. Açık bir oturum verilirse GeckoView
+                // "Must use an unopened GeckoSession instance" AssertionError'u fırlatır
+                // ve uygulama kapanır (2.7.0'a kadar olan davranış).
+                try {
+                    final boolean gizli = t.gizli;
+                    final boolean masaustu = t.masaustu;
+                    final GeckoSession yeni = new GeckoSession(oturumAyarlari(gizli, masaustu));
+                    // Delege bağları UI işi değildir; GeckoView oturumu açmadan önce bağlanır
+                    // ki ilk yükleme olayları kaçmasın.
+                    final Sekme nt = new Sekme();
+                    nt.gizli = gizli;
+                    nt.masaustu = masaustu;
+                    nt.oturum = yeni;
+                    bagla(nt);
+                    // Oturum GeckoView tarafından açıldıktan sonra sekmeye dönüştürülüp öne alınır.
+                    yeniSekmeyiSahiplen(nt, 0);
+                    return GeckoResult.fromValue(yeni);
+                } catch (Throwable e) {
+                    Cokme.kaydet(e);
+                    // null → istek reddedilir; uygulama çalışmaya devam eder
+                    return null;
+                }
             }
         });
 
@@ -1332,13 +1379,13 @@ public class AnaEkran extends Activity {
         m.add(new AltSayfa.Madde(R.drawable.ic_arti, "Yeni sekme", null, false, new Runnable() {
             @Override
             public void run() {
-                yeniSekme(null, false, false);
+                yeniSekme(null, false);
             }
         }));
         m.add(new AltSayfa.Madde(R.drawable.ic_gizli, "Yeni gizli sekme", null, false, new Runnable() {
             @Override
             public void run() {
-                yeniSekme(null, true, false);
+                yeniSekme(null, true);
             }
         }));
         m.add(AltSayfa.Madde.ayirici());
@@ -1697,7 +1744,7 @@ public class AnaEkran extends Activity {
             @Override
             public void yeniSekme(boolean gizli) {
                 sekmePaneliKapat();
-                AnaEkran.this.yeniSekme(null, gizli, false);
+                AnaEkran.this.yeniSekme(null, gizli);
             }
 
             @Override
@@ -1756,7 +1803,7 @@ public class AnaEkran extends Activity {
         if (sekmeler.isEmpty()) {
             etkin = -1;
             sekmePaneliKapat();
-            yeniSekme(null, false, false);
+            yeniSekme(null, false);
             return;
         }
         if (etkin < 0) {
