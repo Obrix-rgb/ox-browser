@@ -1,6 +1,7 @@
 # OX Browser
 
 **GeckoView (Mozilla) tabanlı, gizlilik odaklı açık kaynak Android tarayıcısı.**
+Chrome tarzı sade arayüz: üstte yuvarlak adres çubuğu, altta ana sayfa · yeni sekme · sekmeler · menü.
 
 Hesap yok · sunucu yok · telemetri yok · bulut senkronizasyonu yok · reklam yok.
 Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
@@ -8,128 +9,141 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
+| Sürüm | 2.0.0 (versionCode 20000) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
 | APK | ~103 MB (motor gömülü, dexler sıkıştırılmamış) |
+
+## Arayüz (v2 — Chrome düzeni)
+
+```
+┌──────────────────────────────────────────────┐
+│  (←  ⚙  google.com                               ↗)  │  yuvarlak adres çubuğu
+│  ─────────────────────────────────────────────      │  ilerleme çizgisi
+│                                                      │
+│                    web sayfası                       │
+│                                                      │
+├──────────────────────────────────────────────┤
+│    ⌂        ＋        [1]        ⋮             │  ana sayfa · yeni sekme · sekmeler · menü
+└──────────────────────────────────────────────┘
+```
+
+- **Adres çubuğu**: geri, site ayarları (kalkan/site bilgisi), adres/arama, paylaş.
+  Alan adı kalın, yol gri; dokununca tam adres seçilir.
+- **Ana sayfa**: OX logosu ve kısayol döşemeleri (Google, YouTube, Vikipedi, GitHub, DuckDuckGo, X, Instagram, Reddit).
+- **Alt çubuk**: ana sayfa, yeni sekme, sekme sayacı (sekmeler sayfası), menü.
+- **Gizli sekme**: koyu başlık/alt çubuk + koyu başlangıç sayfası.
+- **Alt sayfalar** (bottom sheet): menü, sekmeler, geçmiş, yer imleri, indirilenler, site bilgisi, kalkan listesi.
+- Açık/koyu sistem çubukları sayfa moduna göre otomatik ayarlanır, tam ekran video desteklenir.
 
 ## Özellikler
 
 **Gizlilik ve kalkan**
 - İzleyici/parmak izi engelleme: 3 kademe (Standart / Katı / En katı), Enhanced Tracking Protection
 - Çerez denetimi: 6 seçenek; varsayılan "bu site + diğer siteleri izole et"
-- Çerez yıkama (cookie purging), sorgu parametresi temizleme, bounce-tracking koruması
-- Parmak izi koruması (canvas/WebGL/yazı tipi yüzeyleri), Global Privacy Control
-- Yalnız HTTPS ve DNS over HTTPS (Quad9)
-- Sayfa başına **kalkan sayacı** ve engellenen kaynak listesi (🛡)
-- Gizli sekmeler (private browsing): geçmişe yazılmaz, çerezleri ayrı izole
+- Çerez yıkama (isteğe bağlı), sorgu parametresi temizleme, bounce-tracking koruması
+- Parmak izi koruması, Global Privacy Control, Yalnız HTTPS, DNS over HTTPS (Quad9)
+- Sayfa başına **kalkan sayacı** ve engellenen kaynak listesi (adres çubuğu → site bilgisi → Kalkan)
+- Gizli sekmeler: geçmişe yazılmaz, çerezler ayrı izole; "site verilerini temizle"
 
 **Tarayıcı**
-- Çoklu sekme, sekmeleri uzun basıp kapatma, `target=_blank` → yeni sekme
-- Adres çubuğu: arama motoru seçimi (DuckDuckGo, Startpage, Brave, Mojeek, Google)
-- İlerleme çubuğu, HTTPS kilit göstergesi, sayfada bul, geri/ileri
+- Çoklu sekme, `target=_blank` arka planda yeni sekme, sekme kapatma, sekmeler sayfası
+- Adres çubuğu: arama motoru seçimi (Google, DuckDuckGo, Startpage, Brave, Mojeek)
+- İlerleme çizgisi, HTTPS bilgisi, sayfada bul, masaüstü sitesi, ileri/geri, yenile
 - JS `alert/confirm/prompt`, dosya yükleme, site izinleri (izin isteyince sorar)
-- Başlangıç sayfası, indirme yöneticisi, indirilenler listesi
-- Her şey koyu temalı arayüz; sistem dili Türkçe
+- İndirme yöneticisi + indirilenler sayfası, paylaş, başlangıç sayfası
 
 **Eklentiler (WebExtensions / .xpi)**
 - GeckoView eklenti altyapısı üzerinden `.xpi` kurma (dosyadan veya adresten)
 - İzin onay penceresi, listeleme, etkinleştirme/devre dışı bırakma, kaldırma
-- uBlock Origin gibi Firefox eklentileri ile uyumlu
 
 **Güncelleme (GitHub Releases)**
-- Altı saatte bir (veya elle) `Obrix-rgb/ox-browser` son sürümü denetlenir
-- Yeni sürüm varsa bildirim + uygulama içi turuncu çubuk
-- "İndir" → **OX Browser'ın kendisi** açılır, APK'yı indirir
-- İndirme bitince "Kur" bildirimi çıkar; kullanıcı APK'ya dokunur, Android kurulum
-  ekranını onaylar ve uygulama güncellenir
+- 6 saatte bir (veya menüden elle) `Obrix-rgb/ox-browser` son sürümü denetlenir
+- "İndir" → OX Browser'ın kendisi açılır, APK'yı indirir → "Kur" bildirimi → kullanıcı kurar
 
 ## Derleme
 
-Gradle kullanılmıyor: `aapt2 + javac + D8 + zipalign + apksigner` ile doğrudan derlenir.
-GeckoView AAR'ı ve bağımlılıkları Maven'dan indirilip `OX_DEPS` altına açılır.
+Gradle yok: `aapt2 + javac + D8 + zipalign + apksigner` ile doğrudan derlenir.
 
 ```sh
-# Gereksinimler: JDK 17+, Android SDK (android-34 platformu, build-tools),
-#                 aapt2/zipalign/apksigner, python3, unzip, curl
-./tools/bagimlilik.sh                 # GeckoView 162 + bağımlılıkları indirir (~150 MB)
-./build.sh                            # → /home/agora/APK/OX-Browser-<sürüm>.apk
+./tools/bagimlilik.sh     # GeckoView 162 AAR + 47 bağımlılık → /home/agora/ox-deps
+./build.sh                # → /home/agora/APK/OX-Browser-<sürüm>.apk
 ```
 
-`build.sh` şunları yapar:
-1. `tools/manifest.py` — GeckoView AAR manifestindeki içerik süreçlerini (tab0..tab39,
-   gpu, rdd, media, clipboard sağlayıcısı) uygulama manifestine gömer
-2. `aapt2 compile` / `aapt2 link` — kaynaklar + GeckoView varlıkları (`omni.ja`)
-3. `javac` — uygulama kaynakları (GeckoView + 49 bağımlılık kavanozu sınıf yolu)
-4. `D8` — çoklu dex (`classes.dex`, `classes2.dex`)
-5. `zipalign` + `apksigner` — arm64 `lib/*.so` ve v1/v2/v3 imza
+`build.sh` adımları:
+1. `tools/manifest.py` — GeckoView AAR manifestindeki içerik süreçlerini (tab0..39, gpu, rdd,
+   media, clipboard) uygulama manifestine gömer (89 servis)
+2. `aapt2 compile/link` — kendi kaynakları + GeckoView varlıkları (`omni.ja`) + **kütüphane
+   kaynakları** (`--extra-packages` ile `androidx.core.R$id` gibi R sınıfları üretilir)
+3. `javac` — uygulama kaynakları (GeckoView + 47 bağımlılık kavanozu sınıf yolu)
+4. `D8` — çoklu dex (`classes.dex`, `classes2.dex`, içerik referansları doğrulanır)
+5. `zipalign` + `apksigner` — arm64 `lib/*.so`, dexler STORED, v1/v2/v3 imza
+6. `tools/eksik_sinif.py` — dex sınıf kapanışı: referans verilen ama tanımlı olmayan tip var mı?
 
-İmza anahtarı `keys/ox.jks` ilk derlemede üretilir (depoya eklenmez).
+### Bağımlılık çözümleyici (`tools/bagimlilik.py`)
 
-> Aynı sürümü güncellemek için `app/AndroidManifest.xml` içindeki
-> `android:versionName` / `android:versionCode` değerlerini artır
-> (şema: `1.2.3` → `10203`), `./build.sh` çalıştır, GitHub Releases'e yükle.
+- Kök listeden başlar, POM'ları okur, geçişli bağımlılıkları toplar
+- Sürüm çakışmasını "en yüksek sürüm kazanır" kuralıyla çözer
+- Maven sürüm aralıklarını normalleştirir (`lifecycle-common:[2.10.0]` → `2.10.0`)
+- Sınıf içermeyen (KMP sarmalayıcı) kavanozları `ox-deps/bos/` altına ayırır
+- Aynı sınıfı tanımlayan iki kavanozu raporlar (D8 "defined multiple times" hatasını önler)
+
+### Manifest'teki kritik nokta
+
+GeckoView çalışma zamanı `androidx.lifecycle.ProcessLifecycleOwner` kullanır. Bu sınıf
+`androidx.startup.InitializationProvider` + meta-data ile başlatılır; manifest'te
+`ProcessLifecycleInitializer` meta-data'sı **olmak zorundadır** (yoksa çalışma zamanı
+ya sınıfı bulamaz ya da "cannot be initialized lazily" hatası verir).
+
+Ayrıca `Uygulama.onCreate` yalnız ana süreçte çalışır (`/proc/self/cmdline` kontrolü):
+GeckoView'ın `:crashhelper_…`, `:gpu`, `:tab…` gibi yardımcı süreçleri de
+`Application.onCreate` çağırır; orada `GeckoRuntime.create` çağırmak çökertir.
 
 ## Yapı
 
 ```
 app/AndroidManifest.xml         uygulama manifesti (GeckoView bloğu build sırasında eklenir)
+app/res/drawable/ic_*.xml       Material ikonları (vektör)
+app/res/values/                 renkler + açık tema (Theme.Material.Light.NoActionBar)
 app/src/dev/obrix/ox/
-  Uygulama.java                 GeckoRuntime + kalkan ayarları
-  AnaEkran.java                 tarayıcı arayüzü, sekmeler, paneller, izin/iletişim kutuları
-  Ayarlar.java                  cihazda ayar deposu
-  AyarlarEkrani.java            ayarlar + veri temizleme
+  Uygulama.java                 GeckoRuntime + kalkan ayarları + çökme günlüğü
+  AnaEkran.java                 Chrome tarzı arayüz: adres çubuğu, alt çubuk, alt sayfalar, izin/prompt
+  AltSayfa.java                 alt sayfa (bottom sheet) bileşeni
+  Ui.java                       dp/renk/ikon/yuvarlak zemin yardımcıları
+  Cokme.java                    yakalanmamış istisna günlüğü (Ayarlar → Son çökme)
+  Ayarlar.java                  cihazda ayar deposu (varsayılanlar)
+  AyarlarEkrani.java            ayarlar + veri temizleme + son çökme kaydı
   Depo.java                     yerel geçmiş / yer imleri (JSON)
   Indirme.java                  indirme yöneticisi + APK kurulum bildirimi
   EklentiEkrani.java            WebExtension yöneticisi
   Guncelleme.java               GitHub Releases denetimi
   Bildirim.java                 kanallar, bildirimler
-  DosyaSaglayici.java           content:// sağlayıcı (kurulum/paylaşım için)
-tools/manifest.py               AAR manifest birleştirici
-tools/resolve.py                POM tabanlı bağımlılık çözümleyici
+  DosyaSaglayici.java           content:// sağlayıcı
+tools/manifest.py               GeckoView AAR manifest birleştirici
+tools/bagimlilik.py             POM tabanlı bağımlılık çözümleyici
 tools/bagimlilik.sh             GeckoView indirme betiği
+tools/eksik_sinif.py            dex sınıf kapanışı denetimi
 tools/ikon.py                   uygulama simgeleri
-tools/eksik_sinif.py            dex sınıf kapanışı denetimi (eksik bağımlılık avı)
 build.sh                        derleme hattı
 ```
 
-## Gizlilik notları
-
-- Ağ üzerinden yalnızca şunlar yapılır: gezindiğin siteler, (açıksa) DoH sorguları,
-  eklenti indirmeleri ve güncelleme denetimi (GitHub API, `User-Agent: OX-Browser-x`).
-- GeckoView telemetrisi `notifyTelemetryPrefChanged(false)` ile kapatılır.
-- Hiçbir hesap sistemi, kod doğrulama, senkronizasyon veya bulut yedeği yoktur.
-- `AndroidManifest.xml` izinleri: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
-  `POST_NOTIFICATIONS`, `CAMERA`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `WAKE_LOCK`,
-  `VIBRATE`, `REQUEST_INSTALL_PACKAGES`, `FOREGROUND_SERVICE`.
-  (Kamera/mikrofon tarayıcı motoru için tanımlı; site erişimi şu an reddedilir.)
-
 ## Sürüm notları
 
-- **1.0.2** — `NoClassDefFoundError: androidx.lifecycle.ProcessLifecycleOwner` (ana süreç)
-  giderildi: kök neden, bağımlılık çözümleyicisinin Maven sürüm aralıklarını
-  (`lifecycle-common:[2.10.0]`) çözemeyip `androidx.lifecycle.LifecycleOwner/Lifecycle`
-  sınıflarını hiç indirmemesiydi. Ayrıca `androidx.core.R$*` gibi kütüphane R sınıfları
-  için AAR kaynakları aapt2 link'e katılıyor (`--extra-packages`). Kapanış denetimi:
-  `python3 tools/eksik_sinif.py <dex dizini>`.
-- **1.0.1** (sorunlu) — `:crashhelper` sürecinde GeckoRuntime kurulması engellendi; ana
-  süreçte eksik `LifecycleOwner` yüzünden yine çöküyordu (1.0.2'de düzeltildi).
-
-- **1.0.1** — `Uygulama.onCreate` yalnız ana süreçte çalışır (geçerli): GeckoView'ın
-  `:crashhelper` gibi yardımcı süreçleri GeckoRuntime kurmaya çalışıp
-  `NoClassDefFoundError: androidx/lifecycle/ProcessLifecycleOwner` ile çökmüyor.
-  Dex dosyaları sıkıştırmadan (STORED, 4 bayt hizalı) paketlenir.
+- **2.0.0** — Chrome tarzı arayüz (yuvarlak adres çubuğu, alt çubuk, alt sayfalar),
+  `androidx.startup` ile ProcessLifecycleOwner başlatma (manifest sağlayıcısı),
+  yeni bağımlılık çözümleyici (sürüm çakışması + aralık desteği), `androidx.activity`
+  dahil edildi, geçmiş yazımı arka planda, çökme günlüğü, sekmeler/masaüstü modu düzeltmeleri.
+- **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (1.0.2)
+## Bilinen sınırlar (2.0.0)
 
-- Kamera/mikrofon ve konum istekleri siteye **verilmez** (izin altyapısı denemesi yok).
+- Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.
-- İndirilenler uygulamaya özel klasörde (`Android/data/dev.obrix.ox/files/Download`) tutulur;
-  paylaşmak için menüden "İndirilenler" paneli kullanılır.
-- Yalnız arm64-v8a. Önbellek/oturum durumu geri yükleme (uygulama kapandıktan sonra sekmeler) yok.
-- Eklentiler GeckoView'ın desteklediği WebExtension API'leriyle sınırlıdır (masaüstü
-  eklentilerinin bir kısmı çalışmaz).
+- Oturum geri yükleme (uygulama kapanınca sekmeler) yok.
+- Yalnız arm64-v8a. İndirilenler `Android/data/dev.obrix.ox/files/Download` altında.
+- Eklentiler GeckoView'ın desteklediği WebExtension API'leriyle sınırlıdır.
 
 ## Kaynaklar
 

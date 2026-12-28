@@ -1,20 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ox_zemin">#0E0F12</color>
-    <color name="ox_yuzey">#17181D</color>
-    <color name="ox_cizgi">#262830</color>
-    <color name="ox_metin">#F2F3F5</color>
-    <color name="ox_ikincil">#9AA0AB</color>
-    <color name="ox_turuncu">#FF6A00</color>
-
-    <style name="OxTema" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:colorPrimary">@color/ox_turuncu</item>
-        <item name="android:colorAccent">@color/ox_turuncu</item>
-        <item name="android:statusBarColor">@color/ox_zemin</item>
-        <item name="android:navigationBarColor">@color/ox_zemin</item>
+    <style name="OxTema" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/ox_cubuk</item>
+        <item name="android:colorPrimaryDark">@color/ox_cubuk</item>
+        <item name="android:colorAccent">@color/ox_mavi</item>
+        <item name="android:statusBarColor">@color/ox_cubuk</item>
+        <item name="android:navigationBarColor">@color/ox_cubuk</item>
         <item name="android:windowBackground">@color/ox_zemin</item>
         <item name="android:textColorPrimary">@color/ox_metin</item>
         <item name="android:textColorHint">@color/ox_ikincil</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>

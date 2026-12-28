@@ -34,6 +34,7 @@ public class AyarlarEkrani extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        durumCubugu();
         ScrollView sc = new ScrollView(this);
         sc.setBackgroundColor(renk(R.color.ox_zemin));
         sc.setFitsSystemWindows(true);
@@ -263,6 +264,41 @@ public class AyarlarEkrani extends Activity {
             }
         });
 
+        final String cokme = Cokme.oku(this);
+        if (cokme != null && !cokme.isEmpty()) {
+            eylem("Son çökme kaydını göster", new Runnable() {
+                @Override
+                public void run() {
+                    new AlertDialog.Builder(AyarlarEkrani.this)
+                            .setTitle("Son çökme")
+                            .setMessage(cokme)
+                            .setPositiveButton("Kopyala", new android.content.DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(android.content.DialogInterface d, int w) {
+                                    try {
+                                        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                                                getSystemService(CLIPBOARD_SERVICE);
+                                        if (cm != null) {
+                                            cm.setPrimaryClip(android.content.ClipData.newPlainText("OX çökme", cokme));
+                                            Toast.makeText(AyarlarEkrani.this, "Kopyalandı", Toast.LENGTH_SHORT).show();
+                                        }
+                                    } catch (Exception ignored) {
+                                    }
+                                }
+                            })
+                            .setNeutralButton("Sil", new android.content.DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(android.content.DialogInterface d, int w) {
+                                    Cokme.sil(AyarlarEkrani.this);
+                                    tekrarCiz();
+                                }
+                            })
+                            .setNegativeButton("Kapat", null)
+                            .show();
+                }
+            });
+        }
+
         TextView aciklama = new TextView(this);
         aciklama.setText("OX Browser " + Guncelleme.mevcutAd(this) + "\n"
                 + "GeckoView (Mozilla, MPL-2.0) tabanlı açık kaynak tarayıcı.\n"
@@ -386,5 +422,14 @@ public class AyarlarEkrani extends Activity {
             }
         });
         icerik.addView(t);
+    }
+
+    /** Açık tema: durum çubuğu beyaz zemin + koyu simgeler. */
+    private void durumCubugu() {
+        getWindow().setStatusBarColor(renk(R.color.ox_zemin));
+        getWindow().setNavigationBarColor(renk(R.color.ox_zemin));
+        int f = getWindow().getDecorView().getSystemUiVisibility()
+                | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(f);
     }
 }

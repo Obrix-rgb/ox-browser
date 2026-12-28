@@ -39,7 +39,7 @@ public final class Ayarlar {
     }
 
     public static int gizlilik() {
-        return p().getInt("gizlilik", GIZLILIK_KATI);
+        return p().getInt("gizlilik", GIZLILIK_STANDART);
     }
 
     public static void gizlilik(int v) {
@@ -99,7 +99,7 @@ public final class Ayarlar {
     }
 
     public static boolean cerezTemizle() {
-        return p().getBoolean("cerez_temizle", true);
+        return p().getBoolean("cerez_temizle", false);
     }
 
     public static void cerezTemizle(boolean v) {
@@ -107,7 +107,7 @@ public final class Ayarlar {
     }
 
     public static int aramaMotoru() {
-        return p().getInt("arama_motoru", 0);
+        return p().getInt("arama_motoru", 4);
     }
 
     public static void aramaMotoru(int v) {

@@ -8,14 +8,18 @@ import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoRuntimeSettings;
 
 /**
- * OX Browser — GeckoView tabanlı, gizlilik odaklı tarayıcı.
+ * OX Browser — GeckoView tabanlı, gizlilik odaklı tarayıcı (v2).
  *
  * Uygulama içinde hesap, sunucu, telemetri ve bulut yoktur; tüm veriler cihazda kalır.
+ * GeckoView çalışma zamanı yalnız ana süreçte kurulur (yardımcı süreçlerde değil).
  */
 public class Uygulama extends Application {
 
     /** GeckoView çalışma zamanı (tek örnek, uygulama boyunca yaşar). */
     public static GeckoRuntime calismaZamani;
+
+    /** Çalışma zamanı kurulamazsa hata metni (AnaEkran bunu gösterir). */
+    public static String hata;
 
     /** Bu süreç uygulamanın ana süreci mi? (GeckoView'ın :crashhelper gibi ek süreçleri hariç) */
     public static boolean anaSurecMi(Context c) {
@@ -46,37 +50,50 @@ public class Uygulama extends Application {
         // O süreçlerde GeckoView çalışma zamanı kurulmaz (kurulursa açılışta çöker).
         if (!anaSurecMi(this)) return;
 
+        Cokme.kur(this);
         Ayarlar.baslat(this);
         Bildirim.kanallariOlustur(this);
 
-        GeckoRuntimeSettings ayar = new GeckoRuntimeSettings.Builder()
-                .consoleOutput(false)
-                .javaScriptEnabled(true)
-                .remoteDebuggingEnabled(false)
-                .webFontsEnabled(true)
-                .globalPrivacyControlEnabled(Ayarlar.gpc())
-                .fissionEnabled(true)
-                .extensionsProcessEnabled(true)
-                .extensionsWebAPIEnabled(true)
-                .loginAutofillEnabled(false)
-                .creditCardSecurityCodeEnabled(false)
-                .aboutConfigEnabled(false)
-                .translationsOfferPopup(false)
-                .webManifest(false)
-                .isolatedProcessEnabled(true)
-                .appZygoteProcessEnabled(true)
-                .trustedRecursiveResolverMode(Ayarlar.doh()
-                        ? GeckoRuntimeSettings.TRR_MODE_FIRST : GeckoRuntimeSettings.TRR_MODE_OFF)
-                .trustedRecursiveResolverUri("https://dns.quad9.net/dns-query")
-                .allowInsecureConnections(Ayarlar.httpsOnly() ? 2 : 0)
-                .contentBlocking(kalkanAyarlari())
-                .build();
+        // androidx.lifecycle.ProcessLifecycleOwner: GeckoView çalışma zamanı bunu kullanır.
+        // Normalde InitializationProvider (AndroidManifest) tarafından başlatılır; yine de
+        // elle tetiklemek zararsızdır ve sağlamlık sağlar.
+        try {
+            androidx.startup.AppInitializer.getInstance(this)
+                    .initializeComponent(androidx.lifecycle.ProcessLifecycleInitializer.class);
+        } catch (Throwable ignored) {
+        }
 
-        calismaZamani = GeckoRuntime.create(this, ayar);
-        // GeckoView telemetrisi kapalı — hiçbir kullanım verisi dışarı gitmez.
-        calismaZamani.notifyTelemetryPrefChanged(false);
-        calismaZamani.getSettings().setFingerprintingProtection(Ayarlar.parmakIzi());
-        calismaZamani.getSettings().setBaselineFingerprintingProtection(Ayarlar.parmakIzi());
+        try {
+            GeckoRuntimeSettings ayar = new GeckoRuntimeSettings.Builder()
+                    .javaScriptEnabled(true)
+                    .remoteDebuggingEnabled(false)
+                    .webFontsEnabled(true)
+                    .globalPrivacyControlEnabled(Ayarlar.gpc())
+                    .fissionEnabled(true)
+                    .extensionsProcessEnabled(true)
+                    .extensionsWebAPIEnabled(true)
+                    .loginAutofillEnabled(false)
+                    .creditCardSecurityCodeEnabled(false)
+                    .aboutConfigEnabled(false)
+                    .translationsOfferPopup(false)
+                    .webManifest(false)
+                    .isolatedProcessEnabled(true)
+                    .appZygoteProcessEnabled(true)
+                    .trustedRecursiveResolverMode(Ayarlar.doh()
+                            ? GeckoRuntimeSettings.TRR_MODE_FIRST : GeckoRuntimeSettings.TRR_MODE_OFF)
+                    .trustedRecursiveResolverUri("https://dns.quad9.net/dns-query")
+                    .allowInsecureConnections(Ayarlar.httpsOnly() ? 2 : 0)
+                    .contentBlocking(kalkanAyarlari())
+                    .build();
+
+            calismaZamani = GeckoRuntime.create(this, ayar);
+            // GeckoView telemetrisi kapalı — hiçbir kullanım verisi dışarı gitmez.
+            calismaZamani.notifyTelemetryPrefChanged(false);
+            calismaZamani.getSettings().setFingerprintingProtection(Ayarlar.parmakIzi());
+            calismaZamani.getSettings().setBaselineFingerprintingProtection(Ayarlar.parmakIzi());
+        } catch (Throwable t) {
+            hata = t.getClass().getSimpleName() + ": " + t.getMessage();
+        }
 
         Guncelleme.zamanla(this);
     }

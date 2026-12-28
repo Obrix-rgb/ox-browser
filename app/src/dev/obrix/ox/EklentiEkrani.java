@@ -57,6 +57,7 @@ public class EklentiEkrani extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        durumCubugu();
         LinearLayout kok = new LinearLayout(this);
         kok.setOrientation(LinearLayout.VERTICAL);
         kok.setBackgroundColor(renk(R.color.ox_zemin));
@@ -350,5 +351,14 @@ public class EklentiEkrani extends Activity {
         } catch (Throwable e) {
             Toast.makeText(this, "Kurulamadı: " + e, Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** Açık tema: durum çubuğu beyaz zemin + koyu simgeler. */
+    private void durumCubugu() {
+        getWindow().setStatusBarColor(renk(R.color.ox_zemin));
+        getWindow().setNavigationBarColor(renk(R.color.ox_zemin));
+        int f = getWindow().getDecorView().getSystemUiVisibility()
+                | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(f);
     }
 }
