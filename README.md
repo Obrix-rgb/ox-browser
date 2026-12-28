@@ -9,13 +9,13 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.5.0 (versionCode 25000) |
+| Sürüm | 2.6.0 (versionCode 26000) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
 | APK | ~103 MB (motor gömülü, dexler sıkıştırılmamış) |
 
-## Arayüz (v2.5)
+## Arayüz (v2.6)
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -36,10 +36,11 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 - **Arama motoru**: varsayılan **DuckDuckGo**. Başlangıç sayfasındaki `D` simgesine, menüdeki
   "Arama motoru" satırına ya da Ayarlar'a dokunarak DuckDuckGo / Startpage / Brave / Mojeek /
   Google arasından seçilir. Adres çubuğuna yazılan arama da seçili motorda yapılır.
-- **Sekmeler ekranı (IronFox tarzı)**: tam ekran, iki sütunlu **kart ızgarası**. Üstte gizli
-  sekme simgesi · "N sekme" · tümünü kapat; altta "Sekme ara" hapı ve mavi **+** düğmesi.
-  Etkin sekmenin kartı vurgulanır ve mümkünse **küçük resmi** gösterilir; kartın köşesindeki ✕ ile
-  tek sekmeyi kapatabilirsin.
+- **Sekmeler ekranı (IronFox tarzı, iki pencere)**: tam ekran, iki sütunlu **kart ızgarası**.
+  Üstte **Normal (n) | Gizli (n)** pencere seçici ve tümünü kapat; ortada seçili pencerenin kartları
+  (küçük resim, etkin sekme vurgusu, ✕ ile tek sekme kapatma); altta "Sekme ara" hapı ve mavi **+**
+  düğmesi. **+** seçili pencerede sekme açar (Gizli penceresindeyken gizli sekme), çöp kutusu yalnız
+  o pencerenin sekmelerini kapatır.
 - **Gizli sekmeler**: aktif sekme gizliyken pencereye `FLAG_SECURE` eklenir — ekran görüntüsü,
   ekran kaydı ve son uygulamalar önizlemesi engellenir.
 - **İndirilenler ekranı**: başlık satırı ("Tümünü sil"), devam eden indirme kartı (ilerleme),
@@ -145,6 +146,19 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.6.0** —
+  - **Sekmeler iki ayrı pencere**: sekmeler ekranında **Normal** ve **Gizli** pencereleri ayrı
+    sayfalar olarak ayrıldı (üstte "Normal (n) | Gizli (n)" seçici). Pencere başına sekmeler,
+    sayaçlar, "tümünü kapat" ve yeni sekme (+) davranışı; boş pencerede bilgi ekranı.
+  - **Menü akıcılığı**: alt sayfa animasyonu ilk kareden itibaren başlar (post/atlama yok),
+    donanımlı katmanda kayar; menü satırları yeniden kullanılabilir görünüm (convertView) ile
+    çizilir; yer imi/geçmiş artık bellek önbelleğinden okunur (menü açılırken disk erişimi yok).
+  - **Uygulama içi güncelleme bildirimi**: sistem bildirimi yerine uygulamanın üstünde ince bir
+    şerit çıkar — "Yeni sürüm: vX" **[İndir]** ✕. **İndir** tarayıcıda APK adresini açar, indirme
+    tarayıcının indirme yöneticisiyle yapılır. İndikten sonra şerit "OX Browser vX indi"
+    **[Kur]** olur; kurulumu kullanıcı APK dosyası üzerinden Android kurulum ekranıyla yapar
+    ("İndirilenler" ekranındaki APK satırı da kullanılabilir).
+
 - **2.5.0** —
   - Başlangıç sayfası artık **yerel Android görünümü** (`BaslangicSayfasi.java`): 2.0.0'daki
     `data:` HTML sayfası yüklenmediği için görülen **beyaz ekran** sorunu tümüyle ortadan kalktı.
@@ -168,7 +182,7 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.5.0)
+## Bilinen sınırlar (2.6.0)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

@@ -144,20 +144,30 @@ final class AltSayfa {
         int icerikYuksekligi = Math.min(Ui.dp(act, 62) * Math.max(1, saglayici.adet()) + Ui.dp(act, 70),
                 (int) (Ui.ekranYuksekligi(act) * 0.78f));
         kutu.addView(liste, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, icerikYuksekligi));
+        // Başlık satırı yüksekliği ~60dp; animasyon başlangıcını ilk karede kaydır (post yok → zıplama yok)
+        kutu.setTranslationY(Ui.dp(act, 70) + icerikYuksekligi);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.BOTTOM;
         katman.addView(kutu, lp);
 
-        // alttan kayma animasyonu
-        kutu.post(new Runnable() {
-            @Override
-            public void run() {
-                kutu.setTranslationY(kutu.getHeight() + Ui.dp(act, 60));
-                kutu.animate().translationY(0f).setDuration(180).setInterpolator(new DecelerateInterpolator()).start();
-            }
-        });
+        // alttan kayma animasyonu: ilk kareden itibaren ekran dışında başlar, donanımlı katmanda akıcı kayar
+        kutu.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        kutu.animate()
+                .translationY(0f)
+                .setDuration(190)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            kutu.setLayerType(View.LAYER_TYPE_NONE, null);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                })
+                .start();
     }
 
     static void kapat(FrameLayout katman, Runnable kapaninca) {
@@ -188,43 +198,19 @@ final class AltSayfa {
             public View gorunum(int sira, View donustur, ViewGroup ana) {
                 Madde m = maddeler.get(sira);
                 if (m.ad == null) {
-                    View v = new View(act);
+                    View v = (donustur != null && "ayirici".equals(donustur.getTag()))
+                            ? donustur : new View(act);
+                    v.setTag("ayirici");
                     v.setBackgroundColor(cizgi);
                     v.setLayoutParams(new android.widget.AbsListView.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(act, 0.7f))));
                     return v;
                 }
-                LinearLayout satir = new LinearLayout(act);
-                satir.setOrientation(LinearLayout.HORIZONTAL);
-                satir.setGravity(Gravity.CENTER_VERTICAL);
-                satir.setPadding(Ui.dp(act, 20), Ui.dp(act, 12), Ui.dp(act, 20), Ui.dp(act, 12));
-
-                if (m.ikon != 0) {
-                    ImageView iv = Ui.ikon(act, m.ikon, 24, ikincil);
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(act, 24), Ui.dp(act, 24));
-                    lp.rightMargin = Ui.dp(act, 18);
-                    iv.setLayoutParams(lp);
-                    satir.addView(iv);
-                }
-
-                LinearLayout yazi = new LinearLayout(act);
-                yazi.setOrientation(LinearLayout.VERTICAL);
-                TextView ad = Ui.metin(act, m.ad, 16, metin);
-                yazi.addView(ad);
-                if (m.aciklama != null && !m.aciklama.isEmpty()) {
-                    TextView acik = Ui.metin(act, m.aciklama, 12.5f, ikincil);
-                    acik.setSingleLine(true);
-                    acik.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-                    yazi.addView(acik);
-                }
-                LinearLayout.LayoutParams ylp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                satir.addView(yazi, ylp);
-
-                if (m.secili) {
-                    TextView tik = Ui.kalinMetin(act, "✓", 18, mavi);
-                    satir.addView(tik);
-                }
-                return satir;
+                // satır görünümleri yeniden kullanılır (kaydırma ve açılış daha akıcı)
+                Satir s = (donustur instanceof Satir) ? (Satir) donustur
+                        : new Satir(act, metin, ikincil, mavi);
+                s.doldur(m);
+                return s;
             }
 
             @Override
@@ -235,5 +221,65 @@ final class AltSayfa {
                 m.eylem.run();
             }
         };
+    }
+
+    /** Yeniden kullanılabilen madde satırı: ikon + başlık + açıklama + seçili işareti. */
+    private static final class Satir extends LinearLayout {
+        final ImageView ikon;
+        final TextView ad;
+        final TextView aciklama;
+        final TextView tik;
+        final int metinRenk;
+        final int ikincilRenk;
+
+        Satir(Activity act, int metin, int ikincil, int mavi) {
+            super(act);
+            metinRenk = metin;
+            ikincilRenk = ikincil;
+            setOrientation(LinearLayout.HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(Ui.dp(act, 20), Ui.dp(act, 12), Ui.dp(act, 20), Ui.dp(act, 12));
+            setBackgroundColor(Color.TRANSPARENT);
+
+            ikon = new ImageView(act);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(act, 24), Ui.dp(act, 24));
+            ilp.rightMargin = Ui.dp(act, 18);
+            ikon.setLayoutParams(ilp);
+            ikon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            addView(ikon);
+
+            LinearLayout yazi = new LinearLayout(act);
+            yazi.setOrientation(LinearLayout.VERTICAL);
+            ad = Ui.metin(act, "", 16, metin);
+            aciklama = Ui.metin(act, "", 12.5f, ikincil);
+            aciklama.setSingleLine(true);
+            aciklama.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            yazi.addView(ad);
+            yazi.addView(aciklama);
+            addView(yazi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            tik = Ui.kalinMetin(act, "✓", 18, mavi);
+            tik.setVisibility(View.GONE);
+            addView(tik);
+        }
+
+        void doldur(Madde m) {
+            if (m.ikon != 0) {
+                ikon.setImageResource(m.ikon);
+                ikon.setColorFilter(ikincilRenk);
+                ikon.setVisibility(View.VISIBLE);
+            } else {
+                ikon.setVisibility(View.INVISIBLE);
+            }
+            ad.setText(m.ad);
+            ad.setTextColor(metinRenk);
+            if (m.aciklama != null && !m.aciklama.isEmpty()) {
+                aciklama.setText(m.aciklama);
+                aciklama.setVisibility(View.VISIBLE);
+            } else {
+                aciklama.setVisibility(View.GONE);
+            }
+            tik.setVisibility(m.secili ? View.VISIBLE : View.GONE);
+        }
     }
 }

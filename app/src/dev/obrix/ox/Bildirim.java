@@ -66,12 +66,14 @@ public final class Bildirim {
     /** Güncelleme bildirimi: dokununca tarayıcı açılır ve APK adresine gider. */
     public static void guncelleme(Context c, String surum, String url) {
         Intent ac = new Intent(c, AnaEkran.class);
-        ac.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         ac.setAction(Intent.ACTION_VIEW);
         ac.setData(android.net.Uri.parse(url));
+        ac.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         goster(c, ID_GUNCELLEME, KANAL_GENEL, "OX Browser " + surum + " hazır",
                 "Dokun: tarayıcı açılsın ve APK indirilsin", niyet(c, ac, ID_GUNCELLEME));
     }
+
+    // (Güncelleme bildirimi artık uygulama içi çubukla gösterilir — bkz. AnaEkran.)
 
     /** İlerleme bildirimi (indirme sürerken). */
     public static void indirme(Context c, int yuzde, String ad) {

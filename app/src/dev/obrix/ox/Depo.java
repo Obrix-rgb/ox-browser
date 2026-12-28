@@ -21,6 +21,11 @@ public final class Depo {
 
     private static final Object KILIT = new Object();
 
+    // Bellek önbelleği: menü/alt sayfalar açılırken ana iş parçacığında disk okumayı önler.
+    private static List<Kayit> gecmisOnbellek;
+    private static List<Kayit> yerimOnbellek;
+    private static java.util.Set<String> yerimAdresOnbellek;
+
     private Depo() {
     }
 
@@ -100,6 +105,7 @@ public final class Depo {
                 y.put("zaman", System.currentTimeMillis());
                 a.put(y);
                 while (a.length() > 1000) a.remove(0);
+                gecmisOnbellek = listele(a, 1000);
             } catch (Exception ignored) {
             }
             yaz(f, a);
@@ -108,12 +114,16 @@ public final class Depo {
 
     public static List<Kayit> gecmis(Context c) {
         synchronized (KILIT) {
-            return listele(oku(dosya(c, "gecmis.json")), 1000);
+            if (gecmisOnbellek == null) {
+                gecmisOnbellek = listele(oku(dosya(c, "gecmis.json")), 1000);
+            }
+            return new ArrayList<>(gecmisOnbellek);
         }
     }
 
     public static void gecmisiTemizle(Context c) {
         synchronized (KILIT) {
+            gecmisOnbellek = new ArrayList<>();
             yaz(dosya(c, "gecmis.json"), new JSONArray());
         }
     }
@@ -122,12 +132,16 @@ public final class Depo {
 
     public static boolean yerImiVarMi(Context c, String url) {
         synchronized (KILIT) {
-            JSONArray a = oku(dosya(c, "yerimleri.json"));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o != null && url.equals(o.optString("url"))) return true;
+            if (url == null) return false;
+            if (yerimAdresOnbellek == null) {
+                yerimAdresOnbellek = new java.util.HashSet<>();
+                JSONArray a = oku(dosya(c, "yerimleri.json"));
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.optJSONObject(i);
+                    if (o != null) yerimAdresOnbellek.add(o.optString("url"));
+                }
             }
-            return false;
+            return yerimAdresOnbellek.contains(url);
         }
     }
 
@@ -143,6 +157,8 @@ public final class Depo {
                 y.put("baslik", baslik == null ? "" : baslik);
                 y.put("zaman", System.currentTimeMillis());
                 a.put(y);
+                if (yerimAdresOnbellek != null) yerimAdresOnbellek.add(url);
+                yerimOnbellek = null;
             } catch (Exception ignored) {
             }
             yaz(f, a);
@@ -157,15 +173,20 @@ public final class Depo {
                 JSONObject o = a.optJSONObject(i);
                 if (o != null && url.equals(o.optString("url"))) a.remove(i);
             }
+            if (yerimAdresOnbellek != null) yerimAdresOnbellek.remove(url);
+            yerimOnbellek = null;
             yaz(f, a);
         }
     }
 
     public static List<Kayit> yerImleri(Context c) {
         synchronized (KILIT) {
-            List<Kayit> l = listele(oku(dosya(c, "yerimleri.json")), 2000);
-            Collections.reverse(l);
-            return l;
+            if (yerimOnbellek == null) {
+                List<Kayit> l = listele(oku(dosya(c, "yerimleri.json")), 2000);
+                Collections.reverse(l);
+                yerimOnbellek = l;
+            }
+            return new ArrayList<>(yerimOnbellek);
         }
     }
 

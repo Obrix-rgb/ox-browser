@@ -32,6 +32,18 @@ public final class Indirme {
     public static volatile String aktifAd;
     public static volatile int aktifYuzde = -1;
 
+    /** İndirme bitince AnaEkran'ın güncelleme çubuğunu tazelemesi için geri çağırma. */
+    public static volatile Runnable dinleyici;
+
+    private static void dinleyiciBildir() {
+        final Runnable r = dinleyici;
+        if (r == null) return;
+        try {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private Indirme() {
     }
 
@@ -301,6 +313,7 @@ public final class Indirme {
             } else {
                 bitenBildirimi(uyg, hedef);
             }
+            dinleyiciBildir();
         } catch (Throwable e) {
             try {
                 if (o != null) o.close();
@@ -342,7 +355,7 @@ public final class Indirme {
             PendingIntent pi = PendingIntent.getActivity(c, Bildirim.ID_KURULUM, kur,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Bildirim.kurulum(c, "OX Browser güncellemesi indi",
-                    apk.getName() + " — dokunup kur", pi);
+                    apk.getName() + " — kurmak için dokun", pi);
         } catch (Throwable ignored) {
         }
     }

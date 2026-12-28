@@ -10,6 +10,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -70,6 +71,42 @@ public final class Guncelleme {
 
     private static SharedPreferences onbellek(Context c) {
         return c.getApplicationContext().getSharedPreferences("ox_guncelleme", Context.MODE_PRIVATE);
+    }
+
+    /** Uygulama içi güncelleme bildirimini tazelemek için AnaEkran'ın kaydettiği geri çağırma. */
+    public static volatile Runnable dinleyici;
+
+    /** Dinleyiciyi ana iş parçacığında çalıştırır (herhangi bir iş parçacığından çağrılabilir). */
+    public static void bildir() {
+        final Runnable r = dinleyici;
+        if (r == null) return;
+        try {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Bekleyen güncellemenin APK'sı indirildi mi? İndirilenler klasöründe arar.
+     * Bulursa dosyayı döndürür (Ayarlar → Kur düğmesi ve güncelleme çubuğu kullanır).
+     */
+    public static File indirilenApk(Context c) {
+        try {
+            String surum = bekleyenSurum(c);
+            if (surum == null || surum.isEmpty()) return null;
+            File klasor = Indirme.klasor(c);
+            File adaGore = new File(klasor, "OX-Browser-" + surum + ".apk");
+            if (adaGore.exists()) return adaGore;
+            File[] dosyalar = klasor.listFiles();
+            if (dosyalar != null) {
+                for (File f : dosyalar) {
+                    String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+                    if (n.endsWith(".apk") && n.contains("ox-browser") && n.contains(surum)) return f;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /** Son denetim sonucunu önbellekten okur: {surum, url, var(mı)}. */
@@ -181,7 +218,8 @@ public final class Guncelleme {
         if (s.ok && !s.guncel) {
             if (!s.surum.equals(Ayarlar.atlananSurum())) {
                 onbellek(c).edit().putString("url", s.url).putString("surum", s.surum).apply();
-                Bildirim.guncelleme(c, s.surum, s.url.isEmpty() ? SURUM_SAYFASI : s.url);
+                // Uygulama içi bildirim: AnaEkran'daki güncelleme çubuğu açılır
+                bildir();
             }
         } else {
             onbellegiTemizle(c);
@@ -196,8 +234,7 @@ public final class Guncelleme {
     }
 
     /**
-     * Güncellemeyi OX Browser'ın kendisinde açar: tarayıcı APK adresine gider,
-     * indirme tamamlanınca "Kur" bildirimi çıkar.
+     * Güncellemeyi OX Browser'ın kendisinde açar (başka ekranlardan): tarayıcı APK adresine gider.
      */
     public static void indir(Context c, String url) {
         try {

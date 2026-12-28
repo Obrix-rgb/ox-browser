@@ -46,6 +46,7 @@ import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.StorageController;
 import org.mozilla.geckoview.WebResponse;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -84,6 +85,11 @@ public class AnaEkran extends Activity {
     private TextView sekmeSayaci;
     private FrameLayout sayfaKatmani;   // alt sayfalar (bottom sheet)
     private FrameLayout sekmeKatmani;   // sekmeler ekranı
+    private boolean sekmePaneliGizli;   // sekmeler ekranının açık penceresi
+    private LinearLayout guncellemeCubugu;  // uygulama içi güncelleme bildirimi
+    private TextView guncellemeYazisi;
+    private TextView guncellemeDugme;
+    private boolean guncellemeKapali;       // bu oturumda kapatıldı
 
     // ---- durum ----
     private final List<Sekme> sekmeler = new ArrayList<>();
@@ -316,6 +322,11 @@ public class AnaEkran extends Activity {
         ustSatir.addView(hap, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ustDis.addView(ustSatir);
 
+        // uygulama içi güncelleme bildirimi (en üstte ince şerit)
+        guncellemeCubugu = guncellemeCubuguKur();
+        ana.addView(guncellemeCubugu, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         ilerleme = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         ilerleme.setMax(100);
         ilerleme.setVisibility(View.GONE);
@@ -442,6 +453,141 @@ public class AnaEkran extends Activity {
 
         setContentView(kok);
         ana.requestFocus();
+    }
+
+    // ================================================================
+    // uygulama içi güncelleme bildirimi
+    // ================================================================
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Runnable tazele = new Runnable() {
+            @Override
+            public void run() {
+                guncellemeCubugunuTazele();
+            }
+        };
+        Guncelleme.dinleyici = tazele;
+        Indirme.dinleyici = tazele;
+        guncellemeCubugunuTazele();
+    }
+
+    @Override
+    protected void onPause() {
+        Guncelleme.dinleyici = null;
+        Indirme.dinleyici = null;
+        super.onPause();
+    }
+
+    /** Üstteki ince şerit: "Yeni sürüm: vX" [İndir] ya da "vX indi" [Kur]. */
+    private LinearLayout guncellemeCubuguKur() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(Ui.dp(this, 12), Ui.dp(this, 7), Ui.dp(this, 4), Ui.dp(this, 7));
+        c.setBackgroundColor(Ui.renk(this, R.color.ox_kart_secili));
+        c.setVisibility(View.GONE);
+
+        ImageView ik = Ui.ikon(this, R.drawable.ic_guncelle, 20, Ui.renk(this, R.color.ox_mavi));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20));
+        ilp.rightMargin = Ui.dp(this, 10);
+        c.addView(ik, ilp);
+
+        guncellemeYazisi = Ui.kalinMetin(this, "", 13.5f, Ui.renk(this, R.color.ox_metin));
+        guncellemeYazisi.setSingleLine(true);
+        guncellemeYazisi.setEllipsize(TextUtils.TruncateAt.END);
+        c.addView(guncellemeYazisi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        guncellemeDugme = Ui.kalinMetin(this, "İndir", 13, Color.WHITE);
+        guncellemeDugme.setGravity(Gravity.CENTER);
+        guncellemeDugme.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6));
+        guncellemeDugme.setBackground(Ui.yuvarlak(this, Ui.renk(this, R.color.ox_mavi), 16));
+        guncellemeDugme.setClickable(true);
+        guncellemeDugme.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                guncellemeDugmesi();
+            }
+        });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.leftMargin = Ui.dp(this, 8);
+        c.addView(guncellemeDugme, dlp);
+
+        ImageView kapatD = Ui.ikon(this, R.drawable.ic_kapat, 16, Ui.renk(this, R.color.ox_ikincil));
+        kapatD.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36)));
+        kapatD.setScaleType(ImageView.ScaleType.CENTER);
+        kapatD.setContentDescription("Güncelleme bildirimini gizle");
+        kapatD.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                guncellemeKapali = true;
+                guncellemeCubugu.setVisibility(View.GONE);
+            }
+        });
+        c.addView(kapatD);
+        return c;
+    }
+
+    private void guncellemeCubugunuTazele() {
+        if (guncellemeCubugu == null || guncellemeDugme == null) return;
+        try {
+            if (guncellemeKapali || !Guncelleme.bekleyenVar(this)) {
+                guncellemeCubugu.setVisibility(View.GONE);
+                return;
+            }
+            String surum = Guncelleme.bekleyenSurum(this);
+            File apk = Guncelleme.indirilenApk(this);
+            if (apk != null) {
+                guncellemeYazisi.setText("OX Browser " + surum + " indi");
+                guncellemeDugme.setText("Kur");
+                guncellemeDugme.setTag("kur");
+            } else {
+                guncellemeYazisi.setText("Yeni sürüm: v" + surum);
+                guncellemeDugme.setText("İndir");
+                guncellemeDugme.setTag("indir");
+            }
+            guncellemeCubugu.setVisibility(View.VISIBLE);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void guncellemeDugmesi() {
+        Object etiket = guncellemeDugme == null ? null : guncellemeDugme.getTag();
+        if ("kur".equals(etiket)) {
+            try {
+                File apk = Guncelleme.indirilenApk(this);
+                if (apk == null) {
+                    toast("APK bulunamadı");
+                    guncellemeCubugunuTazele();
+                    return;
+                }
+                // Kullanıcı kendsi kurar: Android kurulum ekranı açılır, onayı o verir
+                startActivity(Indirme.kurulumNiyeti(this, apk));
+            } catch (Throwable e) {
+                toast("Kurulum ekranı açılamadı");
+            }
+            return;
+        }
+        guncellemeIndir(Guncelleme.bekleyenUrl(this));
+    }
+
+    /** İndir: APK adresi tarayıcıda açılır, indirme tarayıcının indirme yöneticisiyle yapılır. */
+    private void guncellemeIndir(String url) {
+        if (url == null || url.isEmpty()) url = Guncelleme.SURUM_SAYFASI;
+        try {
+            Sekme t = etkinSekme();
+            if (t != null && t.baslangic) {
+                gezin(url);
+            } else {
+                yeniSekme(url, false, false);
+            }
+            if (guncellemeCubugu != null) guncellemeCubugu.setVisibility(View.GONE);
+            toast("OX Browser indiriliyor…");
+        } catch (Throwable e) {
+            toast("İndirme açılamadı");
+        }
     }
 
     /** Ana sayfa düğmesi: sayfadaysa başlangıç sayfasına döner, zaten başlangıçtaysa yeni sekme açar. */
@@ -1446,6 +1592,7 @@ public class AnaEkran extends Activity {
     private void sekmePaneliAc() {
         if (SekmePaneli.acikMi(sekmeKatmani)) return;
         Sekme t = etkinSekme();
+        sekmePaneliGizli = t != null && t.gizli;
         if (t == null || t.baslangic) {
             sekmePaneliGoster();
             return;
@@ -1507,6 +1654,7 @@ public class AnaEkran extends Activity {
         for (int i = 0; i < sekmeler.size(); i++) {
             Sekme s = sekmeler.get(i);
             SekmePaneli.SekmeBilgi b = new SekmePaneli.SekmeBilgi();
+            b.sira = i;
             b.baslik = s.baslik;
             b.adres = s.adres;
             b.gizli = s.gizli;
@@ -1514,7 +1662,7 @@ public class AnaEkran extends Activity {
             b.resim = s.kucukResim;
             liste.add(b);
         }
-        SekmePaneli.ac(this, sekmeKatmani, liste, new SekmePaneli.Dinleyici() {
+        SekmePaneli.ac(this, sekmeKatmani, liste, sekmePaneliGizli, new SekmePaneli.Dinleyici() {
             @Override
             public void sec(int sira) {
                 sekmePaneliKapat();
@@ -1523,14 +1671,17 @@ public class AnaEkran extends Activity {
 
             @Override
             public void kapat(int sira) {
+                boolean pencereGizli = (sira >= 0 && sira < sekmeler.size())
+                        && sekmeler.get(sira).gizli;
                 sekmeKapat(sira);
                 if (sekmeler.isEmpty()) {
                     sekmePaneliKapat();
-                } else {
-                    SekmePaneli.kapat(sekmeKatmani, null);
-                    guvenlikGuncelle();
-                    sekmePaneliGoster();
+                    return;
                 }
+                sekmePaneliGizli = pencereGizli;
+                SekmePaneli.kapat(sekmeKatmani, null);
+                guvenlikGuncelle();
+                sekmePaneliGoster();
             }
 
             @Override
@@ -1540,14 +1691,14 @@ public class AnaEkran extends Activity {
             }
 
             @Override
-            public void tumuKapat() {
+            public void tumuKapat(final boolean gizli) {
                 new AlertDialog.Builder(AnaEkran.this)
-                        .setTitle("Tüm sekmeler kapatılsın mı?")
-                        .setMessage(sekmeler.size() + " sekme kapatılacak.")
+                        .setTitle(gizli ? "Gizli sekmeler kapatılsın mı?" : "Sekmeler kapatılsın mı?")
+                        .setMessage(pencereSayisi(gizli) + (gizli ? " gizli sekme" : " sekme") + " kapatılacak.")
                         .setPositiveButton("Kapat", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int w) {
-                                tumuKapat();
+                                pencereKapat(gizli);
                             }
                         })
                         .setNegativeButton("İptal", null)
@@ -1559,8 +1710,61 @@ public class AnaEkran extends Activity {
                 sekmePaneliKapat();
                 adresKutusu.requestFocus();
             }
+
+            @Override
+            public void pencere(boolean gizli) {
+                sekmePaneliGizli = gizli;
+            }
         }, null);
         guvenlikGuncelle();
+    }
+
+    private int pencereSayisi(boolean gizli) {
+        int n = 0;
+        for (Sekme s : sekmeler) {
+            if (s.gizli == gizli) n++;
+        }
+        return n;
+    }
+
+    /** Yalnız bir pencerenin (normal ya da gizli) sekmelerini kapatır. */
+    private void pencereKapat(boolean gizli) {
+        for (int i = sekmeler.size() - 1; i >= 0; i--) {
+            Sekme s = sekmeler.get(i);
+            if (s.gizli != gizli) continue;
+            sekmeler.remove(i);
+            try {
+                s.oturum.close();
+            } catch (Throwable ignored) {
+            }
+            if (i == etkin) {
+                etkin = -1;
+            } else if (i < etkin) {
+                etkin--;
+            }
+        }
+        if (sekmeler.isEmpty()) {
+            etkin = -1;
+            sekmePaneliKapat();
+            yeniSekme(null, false, false);
+            return;
+        }
+        if (etkin < 0) {
+            int secilecek = 0;
+            for (int i = 0; i < sekmeler.size(); i++) {
+                if (sekmeler.get(i).gizli == gizli) {
+                    secilecek = i;
+                    break;
+                }
+            }
+            sekmeSec(secilecek);
+        } else {
+            sekmeSayaci.setText(String.valueOf(sekmeler.size()));
+        }
+        sekmePaneliGizli = gizli;
+        SekmePaneli.kapat(sekmeKatmani, null);
+        guvenlikGuncelle();
+        sekmePaneliGoster();
     }
 
     private void sekmePaneliKapat() {
@@ -1626,6 +1830,7 @@ public class AnaEkran extends Activity {
                     @Override
                     public void run() {
                         if (s.ok && !s.guncel) {
+                            guncellemeCubugunuTazele();
                             new AlertDialog.Builder(AnaEkran.this)
                                     .setTitle("Yeni sürüm: " + s.surum)
                                     .setMessage(s.notlar == null || s.notlar.isEmpty()
@@ -1633,7 +1838,7 @@ public class AnaEkran extends Activity {
                                     .setPositiveButton("İndir", new DialogInterface.OnClickListener() {
                                         @Override
                                         public void onClick(DialogInterface d, int w) {
-                                            Guncelleme.indir(AnaEkran.this, s.url);
+                                            guncellemeIndir(s.url);
                                         }
                                     })
                                     .setNegativeButton("Sonra", null)
