@@ -308,8 +308,13 @@ public final class Indirme {
             aktifYuzde = -1;
             Bildirim.indirmeBitti(uyg);
 
-            if (hedef.getName().toLowerCase(Locale.ROOT).endsWith(".apk")) {
+            String kucukAd = hedef.getName().toLowerCase(Locale.ROOT);
+            if (kucukAd.endsWith(".apk")) {
                 kurulumBildirimi(uyg, hedef);
+            } else if (kucukAd.endsWith(".xpi")) {
+                // Firefox eklentisi indi: bildirime dokununca Eklentiler ekranı açılır,
+                // izin sorusuyla kurulur (addons.mozilla.org'dan gelen "Add to Firefox" akışı)
+                xpiBildirimi(uyg, hedef);
             } else {
                 bitenBildirimi(uyg, hedef);
             }
@@ -345,6 +350,19 @@ public final class Indirme {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Bildirim.goster(c, Bildirim.ID_INDIRME, Bildirim.KANAL_GENEL,
                     "İndirme tamamlandı", dosya.getName() + " · " + boyutYazi(dosya.length()), pi);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void xpiBildirimi(Context c, File xpi) {
+        try {
+            Intent ac = new Intent(c, EklentiEkrani.class);
+            ac.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ac.putExtra(EklentiEkrani.EK_XPI, xpi.getAbsolutePath());
+            PendingIntent pi = PendingIntent.getActivity(c, Bildirim.ID_INDIRME, ac,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Bildirim.goster(c, Bildirim.ID_INDIRME, Bildirim.KANAL_GENEL,
+                    "Eklenti indi", xpi.getName() + " — kurmak için dokun", pi);
         } catch (Throwable ignored) {
         }
     }

@@ -462,6 +462,7 @@ public class AnaEkran extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Ekran.gorundu(this);
         Runnable tazele = new Runnable() {
             @Override
             public void run() {
@@ -477,6 +478,7 @@ public class AnaEkran extends Activity {
     protected void onPause() {
         Guncelleme.dinleyici = null;
         Indirme.dinleyici = null;
+        Ekran.gizlendi(this);
         super.onPause();
     }
 
@@ -1048,7 +1050,7 @@ public class AnaEkran extends Activity {
                     return GeckoResult.fromValue(ContentPermission.VALUE_DENY);
                 }
                 final GeckoResult<Integer> sonuc = new GeckoResult<>();
-                runOnUiThread(new Runnable() {
+                uiYap(new Runnable() {
                     @Override
                     public void run() {
                         new AlertDialog.Builder(AnaEkran.this)
@@ -1094,7 +1096,7 @@ public class AnaEkran extends Activity {
             @Override
             public GeckoResult<PromptResponse> onAlertPrompt(GeckoSession session, final AlertPrompt p) {
                 final GeckoResult<PromptResponse> r = new GeckoResult<>();
-                runOnUiThread(new Runnable() {
+                uiYap(new Runnable() {
                     @Override
                     public void run() {
                         new AlertDialog.Builder(AnaEkran.this)
@@ -1121,7 +1123,7 @@ public class AnaEkran extends Activity {
             @Override
             public GeckoResult<PromptResponse> onButtonPrompt(GeckoSession session, final ButtonPrompt p) {
                 final GeckoResult<PromptResponse> r = new GeckoResult<>();
-                runOnUiThread(new Runnable() {
+                uiYap(new Runnable() {
                     @Override
                     public void run() {
                         new AlertDialog.Builder(AnaEkran.this)
@@ -1154,7 +1156,7 @@ public class AnaEkran extends Activity {
             @Override
             public GeckoResult<PromptResponse> onTextPrompt(GeckoSession session, final TextPrompt p) {
                 final GeckoResult<PromptResponse> r = new GeckoResult<>();
-                runOnUiThread(new Runnable() {
+                uiYap(new Runnable() {
                     @Override
                     public void run() {
                         final EditText giris = new EditText(AnaEkran.this);
@@ -1194,7 +1196,7 @@ public class AnaEkran extends Activity {
                         secenekler.add(c);
                     }
                 }
-                runOnUiThread(new Runnable() {
+                uiYap(new Runnable() {
                     @Override
                     public void run() {
                         new AlertDialog.Builder(AnaEkran.this)
@@ -1364,6 +1366,14 @@ public class AnaEkran extends Activity {
                 startActivity(new Intent(AnaEkran.this, EklentiEkrani.class));
             }
         }));
+        m.add(new AltSayfa.Madde(R.drawable.ic_dosya, "Eklenti ekle (Firefox sayfası)",
+                "addons.mozilla.org", false, new Runnable() {
+                    @Override
+                    public void run() {
+                        // Eklenti ekleme sayfası (Firefox / addons.mozilla.org) tarayıcıda açılır
+                        gezin(EklentiEkrani.AMO_ADRES);
+                    }
+                }));
         m.add(new AltSayfa.Madde(R.drawable.ic_arama, "Arama motoru", Ayarlar.aramaMotoruAdi(), false,
                 new Runnable() {
                     @Override
@@ -1484,7 +1494,7 @@ public class AnaEkran extends Activity {
                                 m.add(new AltSayfa.Madde(R.drawable.ic_kalkan, "Engellenen izleyici yok",
                                         null, false, null));
                             }
-                            runOnUiThread(new Runnable() {
+                            uiYap(new Runnable() {
                                 @Override
                                 public void run() {
                                     AltSayfa.ac(AnaEkran.this, sayfaKatmani,
@@ -1497,7 +1507,7 @@ public class AnaEkran extends Activity {
                     new GeckoResult.Consumer<Throwable>() {
                         @Override
                         public void accept(Throwable e) {
-                            runOnUiThread(new Runnable() {
+                            uiYap(new Runnable() {
                                 @Override
                                 public void run() {
                                     toast("Kalkan bilgisi alınamadı");
@@ -1604,7 +1614,7 @@ public class AnaEkran extends Activity {
             public void run() {
                 if (bitti[0]) return;
                 bitti[0] = true;
-                runOnUiThread(new Runnable() {
+                uiYap(new Runnable() {
                     @Override
                     public void run() {
                         if (!isFinishing() && !isDestroyed()) sekmePaneliGoster();
@@ -1826,7 +1836,7 @@ public class AnaEkran extends Activity {
             @Override
             public void run() {
                 final Guncelleme.Sonuc s = Guncelleme.denetleVeIsaretle(AnaEkran.this, true);
-                runOnUiThread(new Runnable() {
+                uiYap(new Runnable() {
                     @Override
                     public void run() {
                         if (s.ok && !s.guncel) {
@@ -1867,6 +1877,29 @@ public class AnaEkran extends Activity {
         try {
             Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
         } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Ana iş parçacığında güvenle çalıştırır: ekran kapandıysa hiçbir şey yapmaz,
+     * istisna fırlarsa çökme yerine sessizce günlüğe yazılır (GeckoView geri çağrımları
+     * ekran kapandıktan sonra da gelebilir).
+     */
+    private void uiYap(final Runnable r) {
+        try {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || isDestroyed()) return;
+                    try {
+                        r.run();
+                    } catch (Throwable e) {
+                        Cokme.kaydet(e);
+                    }
+                }
+            });
+        } catch (Throwable e) {
+            Cokme.kaydet(e);
         }
     }
 

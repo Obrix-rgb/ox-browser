@@ -58,6 +58,7 @@ public class IndirmelerEkrani extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Ekran.gorundu(this);
         acik = true;
         ciz();
         zamanlayici.postDelayed(aktifDongu, 400);
@@ -66,6 +67,7 @@ public class IndirmelerEkrani extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        Ekran.gizlendi(this);
         acik = false;
         zamanlayici.removeCallbacks(aktifDongu);
     }

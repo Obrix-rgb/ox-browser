@@ -48,8 +48,15 @@ public class AyarlarEkrani extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Ekran.gorundu(this);
         icerik.removeAllViews();
         arayuzKur();
+    }
+
+    @Override
+    protected void onPause() {
+        Ekran.gizlendi(this);
+        super.onPause();
     }
 
     private void arayuzKur() {

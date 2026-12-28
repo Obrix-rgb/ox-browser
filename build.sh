@@ -108,7 +108,7 @@ if [ "$JAVAC_KOD" -ne 0 ]; then
   echo "!! javac başarısız (kod $JAVAC_KOD) — yap/javac.log"
   exit 1
 fi
-for c in AnaEkran AyarlarEkrani EklentiEkrani IndirmelerEkrani Uygulama Guncelleme Indirme Depo Ayarlar Bildirim DosyaSaglayici Ui AltSayfa Cokme BaslangicSayfasi SekmePaneli; do
+for c in AnaEkran AyarlarEkrani EklentiEkrani EklentiPrompt Ekran IndirmelerEkrani Uygulama Guncelleme Indirme Depo Ayarlar Bildirim DosyaSaglayici Ui AltSayfa Cokme BaslangicSayfasi SekmePaneli; do
   if [ ! -f "yap/classes/dev/obrix/ox/$c.class" ]; then
     echo "!! eksik sınıf: $c"
     exit 1

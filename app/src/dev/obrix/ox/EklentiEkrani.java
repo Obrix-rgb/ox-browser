@@ -2,17 +2,18 @@ package dev.obrix.ox;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -25,22 +26,35 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Eklenti yöneticisi (WebExtensions / .xpi).
  *
- * Eklentiler GeckoView içinde çalışır; kurulum dosyadan veya adresten yapılır.
- * Kurulu eklentiler cihazda kalır, hiçbir hesaba bağlı değildir.
+ * · "Firefox Eklentileri" kartı: addons.mozilla.org sayfasını tarayıcıda açar.
+ *   Sayfada bir eklentinin "Add to Firefox / İndir" düğmesine basınca .xpi iner;
+ *   inen dosya bildirimle gelir ya da bu ekrandaki "İndirilen eklenti dosyaları"
+ *   listesinde görünür, dokununca izin sorusuyla kurulur.
+ * · Dosyadan kur (.xpi): cihazdaki bir .xpi dosyasını seçip kur.
+ * · Adresten kur: .xpi (ya da AMO sayfası) adresini yazarak kur.
+ *
+ * Kurulu eklentiler cihazda kalır, hiçbir hesaba bağlanmaz.
  */
 public class EklentiEkrani extends Activity {
 
     private static final int ISTEK_XPI = 7401;
 
-    private ListView liste;
-    private TextView durum;
+    /** Firefox eklenti sayfası (addons.mozilla.org). */
+    static final String AMO_ADRES = "https://addons.mozilla.org/firefox/extensions/";
+    /** Bildirimden açıldığında kurulacak .xpi dosyasının tam yolu. */
+    static final String EK_XPI = "xpi";
+
+    private LinearLayout kok;
+    private LinearLayout kuruluKutu;
+    private LinearLayout xpiKutu;
+    private TextView durumKutusu;
+
     private final List<WebExtension> eklentiler = new ArrayList<>();
-    private final List<String> satirlar = new ArrayList<>();
-    private ArrayAdapter<String> adapter;
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
@@ -51,6 +65,7 @@ public class EklentiEkrani extends Activity {
     }
 
     private WebExtensionController denetleyici() {
+        if (Uygulama.calismaZamani == null) return null;
         return Uygulama.calismaZamani.getWebExtensionController();
     }
 
@@ -58,24 +73,40 @@ public class EklentiEkrani extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         durumCubugu();
-        LinearLayout kok = new LinearLayout(this);
+
+        ScrollView kaydirma = new ScrollView(this);
+        kaydirma.setBackgroundColor(renk(R.color.ox_zemin));
+        kaydirma.setFillViewport(true);
+
+        kok = new LinearLayout(this);
         kok.setOrientation(LinearLayout.VERTICAL);
-        kok.setBackgroundColor(renk(R.color.ox_zemin));
         kok.setFitsSystemWindows(true);
-        kok.setPadding(dp(12), dp(12), dp(12), dp(12));
+        kok.setPadding(dp(16), dp(14), dp(16), dp(24));
+        kaydirma.addView(kok);
 
-        durum = new TextView(this);
-        durum.setTextColor(renk(R.color.ox_ikincil));
-        durum.setTextSize(12.5f);
-        durum.setText("Eklentiler GeckoView (Firefox) eklenti altyapısıyla çalışır.\n"
-                + "Kurduğun eklentiler yalnız bu cihazda tutulur.");
-        durum.setPadding(0, 0, 0, dp(8));
-        kok.addView(durum);
+        // ---- başlık ----
+        TextView baslik = Ui.kalinMetin(this, "Eklentiler", 22, renk(R.color.ox_metin));
+        kok.addView(baslik);
+        TextView altBaslik = Ui.metin(this, "GeckoView (Firefox) eklenti altyapısı · hesap yok, "
+                + "kurdukların yalnız bu cihazda", 12.5f, renk(R.color.ox_ikincil));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.topMargin = dp(2);
+        alp.bottomMargin = dp(14);
+        kok.addView(altBaslik, alp);
 
+        // ---- Firefox eklenti sayfası kartı ----
+        kok.addView(amoKarti());
+
+        // ---- dosyadan / adresten kur ----
         LinearLayout dugmeler = new LinearLayout(this);
         dugmeler.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = dp(12);
+        kok.addView(dugmeler, dlp);
 
-        TextView dosyadan = dugme("Dosyadan kur (.xpi)");
+        TextView dosyadan = yanDugme("Dosyadan kur (.xpi)");
         dosyadan.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -83,8 +114,7 @@ public class EklentiEkrani extends Activity {
             }
         });
         dugmeler.addView(dosyadan);
-
-        TextView adresten = dugme("Adresten kur");
+        TextView adresten = yanDugme("Adresten kur");
         adresten.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -93,171 +123,417 @@ public class EklentiEkrani extends Activity {
         });
         dugmeler.addView(adresten);
 
-        TextView yenile = dugme("Yenile");
-        yenile.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                listele();
-            }
-        });
-        dugmeler.addView(yenile);
-        kok.addView(dugmeler);
+        // ---- durum ----
+        durumKutusu = Ui.metin(this, "", 12.5f, renk(R.color.ox_turuncu));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(10);
+        kok.addView(durumKutusu, slp);
 
-        liste = new ListView(this);
-        liste.setDivider(null);
-        liste.setBackgroundColor(renk(R.color.ox_zemin));
-        adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, satirlar) {
-            @Override
-            public View getView(int pos, View donustur, ViewGroup ana) {
-                View v = super.getView(pos, donustur, ana);
-                if (v instanceof TextView) {
-                    TextView tv = (TextView) v;
-                    tv.setTextColor(renk(R.color.ox_metin));
-                    tv.setTextSize(14);
-                    tv.setPadding(dp(6), dp(16), dp(6), dp(16));
-                }
-                return v;
-            }
-        };
-        liste.setAdapter(adapter);
-        liste.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override
-            public void onItemClick(AdapterView<?> p, View v, int w, long id) {
-                eylemMenusu(w);
-            }
-        });
-        kok.addView(liste, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        setContentView(kok);
+        // ---- kurulu eklentiler ----
+        kuruluKutu = new LinearLayout(this);
+        kuruluKutu.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        klp.topMargin = dp(16);
+        kok.addView(kuruluKutu, klp);
 
-        kullaniciSorsun();
-        listele();
-    }
+        // ---- indirilen eklenti dosyaları ----
+        xpiKutu = new LinearLayout(this);
+        xpiKutu.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        xlp.topMargin = dp(18);
+        kok.addView(xpiKutu, xlp);
 
-    private TextView dugme(String ad) {
-        TextView t = new TextView(this);
-        t.setText(ad);
-        t.setTextColor(renk(R.color.ox_turuncu));
-        t.setTextSize(13);
-        t.setPadding(dp(8), dp(10), dp(8), dp(10));
-        t.setClickable(true);
-        return t;
-    }
+        // ---- nasıl çalışır ----
+        TextView nasil = Ui.metin(this,
+                "Nasıl kurulur?\n"
+                        + "1) Yukarıdaki karta dokun → addons.mozilla.org tarayıcıda açılır.\n"
+                        + "2) Eklentinin “Add to Firefox / İndir” düğmesine bas → .xpi dosyası iner.\n"
+                        + "3) “Eklenti indi” bildirimine ya da aşağıdaki listeye dokun → izin sorusunu "
+                        + "onayla → eklenti kurulur.\n\n"
+                        + "Dosyadan kur: cihazında bulunan imzalı bir .xpi dosyasını seç. "
+                        + "Adresten kur: doğrudan bir .xpi ya da AMO sayfası adresi yaz.",
+                12, renk(R.color.ox_ikincil));
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nlp.topMargin = dp(22);
+        kok.addView(nasil, nlp);
 
-    /** Eklenti izinleri için onay penceresi. */
-    private void kullaniciSorsun() {
+        setContentView(kaydirma);
+
+        // İzin pencereleri uygulama düzeyinde (her zaman canlı ekrana bağlanır)
+        EklentiPrompt.kur();
+
+        tazele();
+
+        // Bildirimden geldiyse: o .xpi'yi kurmayı öner
         try {
-            denetleyici().setPromptDelegate(new WebExtensionController.PromptDelegate() {
-                @Override
-                public GeckoResult<WebExtension.PermissionPromptResponse> onInstallPromptRequest(
-                        final WebExtension ext, final String[] permissions,
-                        String[] origins, String[] dataPermissions) {
-                    final GeckoResult<WebExtension.PermissionPromptResponse> r = new GeckoResult<>();
-                    final StringBuilder sb = new StringBuilder();
-                    if (permissions != null) {
-                        for (String p : permissions) sb.append("• ").append(p).append("\n");
-                    }
-                    if (origins != null) {
-                        for (String o : origins) sb.append("• site: ").append(o).append("\n");
-                    }
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            new AlertDialog.Builder(EklentiEkrani.this)
-                                    .setTitle("Eklenti kurulsun mu?")
-                                    .setMessage((ext.metaData != null ? ext.metaData.name : ext.id)
-                                            + " şu izinleri istiyor:\n\n" + sb)
-                                    .setPositiveButton("İzin ver ve kur", new android.content.DialogInterface.OnClickListener() {
-                                        @Override
-                                        public void onClick(android.content.DialogInterface d, int w) {
-                                            r.complete(new WebExtension.PermissionPromptResponse(true, true, false));
-                                        }
-                                    })
-                                    .setNegativeButton("Vazgeç", new android.content.DialogInterface.OnClickListener() {
-                                        @Override
-                                        public void onClick(android.content.DialogInterface d, int w) {
-                                            r.complete(new WebExtension.PermissionPromptResponse(false, false, false));
-                                        }
-                                    })
-                                    .setOnCancelListener(new android.content.DialogInterface.OnCancelListener() {
-                                        @Override
-                                        public void onCancel(android.content.DialogInterface d) {
-                                            r.complete(new WebExtension.PermissionPromptResponse(false, false, false));
-                                        }
-                                    })
-                                    .show();
-                        }
-                    });
-                    return r;
-                }
-            });
+            String yol = getIntent() == null ? null : getIntent().getStringExtra(EK_XPI);
+            if (yol != null && !yol.isEmpty()) {
+                File f = new File(yol);
+                if (f.exists()) sorKur(f);
+            }
         } catch (Throwable ignored) {
         }
     }
 
-    private void listele() {
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Ekran.gorundu(this);
+        tazele();
+    }
+
+    @Override
+    protected void onPause() {
+        Ekran.gizlendi(this);
+        super.onPause();
+    }
+
+    // ================================================================
+    // görünüm parçaları
+    // ================================================================
+
+    /** "Firefox Eklentileri" kartı — AMO sayfasını tarayıcıda açar. */
+    private View amoKarti() {
+        LinearLayout kart = new LinearLayout(this);
+        kart.setOrientation(LinearLayout.HORIZONTAL);
+        kart.setGravity(Gravity.CENTER_VERTICAL);
+        kart.setBackground(Ui.cerceveli(this, renk(R.color.ox_kart_secili),
+                renk(R.color.ox_mavi), 14, 1.2f));
+        kart.setPadding(dp(14), dp(14), dp(14), dp(14));
+        kart.setClickable(true);
+        kart.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                amoAc();
+            }
+        });
+
+        ImageView ik = Ui.ikon(this, R.drawable.ic_eklenti, 26, renk(R.color.ox_mavi));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(26), dp(26));
+        ilp.rightMargin = dp(14);
+        kart.addView(ik, ilp);
+
+        LinearLayout yazi = new LinearLayout(this);
+        yazi.setOrientation(LinearLayout.VERTICAL);
+        TextView b = Ui.kalinMetin(this, "Firefox Eklentilerini keşfet", 15.5f, renk(R.color.ox_metin));
+        yazi.addView(b);
+        TextView a = Ui.metin(this, "addons.mozilla.org — eklenti sayfasını tarayıcıda aç",
+                12, renk(R.color.ox_ikincil));
+        yazi.addView(a);
+        kart.addView(yazi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView ok = Ui.ikon(this, R.drawable.ic_ileri, 20, renk(R.color.ox_ikincil));
+        kart.addView(ok, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        return kart;
+    }
+
+    private TextView yanDugme(String ad) {
+        TextView t = new TextView(this);
+        t.setText(ad);
+        t.setTextColor(renk(R.color.ox_mavi));
+        t.setTextSize(13.5f);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(10), dp(12), dp(10), dp(12));
+        t.setBackground(Ui.cerceveli(this, renk(R.color.ox_kart), renk(R.color.ox_cizgi), 12, 1f));
+        t.setClickable(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = dp(8);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private void bolumBasligi(LinearLayout ana, String baslik, int ustBosluk) {
+        TextView t = Ui.kalinMetin(this, baslik, 14, renk(R.color.ox_metin));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(ustBosluk);
+        lp.bottomMargin = dp(8);
+        ana.addView(t, lp);
+    }
+
+    private void bosMesaj(LinearLayout ana, String metin) {
+        TextView t = Ui.metin(this, metin, 13, renk(R.color.ox_ikincil));
+        t.setPadding(dp(4), dp(2), dp(4), dp(10));
+        ana.addView(t);
+    }
+
+    // ================================================================
+    // eylemler
+    // ================================================================
+
+    /** AMO sayfasını OX Browser'da açar; bu ekran kapanır (geri tuşu tarayıcıya döner). */
+    private void amoAc() {
         try {
-            denetleyici().list().accept(new GeckoResult.Consumer<List<WebExtension>>() {
+            Intent i = new Intent(this, AnaEkran.class);
+            i.setAction(Intent.ACTION_VIEW);
+            i.setData(Uri.parse(AMO_ADRES));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+            finish();
+        } catch (Throwable e) {
+            EklentiPrompt.bilgi(this, "Sayfa açılamadı");
+        }
+    }
+
+    private void durum(String s) {
+        try {
+            if (durumKutusu != null) durumKutusu.setText(s == null ? "" : s);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Kurulu eklentileri ve indirilen .xpi dosyalarını yeniler. */
+    private void tazele() {
+        kuruluKutuyuTazele();
+        xpiKutusunuTazele();
+    }
+
+    private void kuruluKutuyuTazele() {
+        if (kuruluKutu == null) return;
+        kuruluKutu.removeAllViews();
+        bolumBasligi(kuruluKutu, "Kurulu eklentiler", 0);
+
+        WebExtensionController d = denetleyici();
+        if (d == null) {
+            bosMesaj(kuruluKutu, "GeckoView eklenti altyapısı hazır değil.");
+            return;
+        }
+        try {
+            d.list().accept(new GeckoResult.Consumer<List<WebExtension>>() {
                 @Override
-                public void accept(List<WebExtension> listeSonuc) {
-                    eklentiler.clear();
-                    satirlar.clear();
-                    if (listeSonuc != null) eklentiler.addAll(listeSonuc);
-                    for (WebExtension e : eklentiler) {
-                        String ad = e.metaData != null && e.metaData.name != null ? e.metaData.name : e.id;
-                        String surum = e.metaData != null && e.metaData.version != null ? " v" + e.metaData.version : "";
-                        boolean acik = e.metaData == null || e.metaData.enabled;
-                        satirlar.add((acik ? "✅ " : "⛔ ") + ad + surum
-                                + (e.isBuiltIn ? "  (yerleşik)" : "")
-                                + (e.metaData != null && e.metaData.temporary ? "  (geçici)" : ""));
-                    }
-                    if (satirlar.isEmpty()) satirlar.add("Kurulu eklenti yok. Dosyadan .xpi kur ya da adresten ekle.");
-                    runOnUiThread(new Runnable() {
+                public void accept(final List<WebExtension> sonuc) {
+                    Ekran.sonra(new Runnable() {
                         @Override
                         public void run() {
-                            adapter.notifyDataSetChanged();
+                            eklentileriYerlestir(sonuc);
                         }
                     });
                 }
             }, new GeckoResult.Consumer<Throwable>() {
                 @Override
-                public void accept(Throwable e) {
-                    Toast.makeText(EklentiEkrani.this, "Eklentiler okunamadı", Toast.LENGTH_SHORT).show();
+                public void accept(final Throwable e) {
+                    Ekran.sonra(new Runnable() {
+                        @Override
+                        public void run() {
+                            bosMesaj(kuruluKutu, "Eklentiler okunamadı: " + e.getClass().getSimpleName());
+                        }
+                    });
                 }
             });
         } catch (Throwable e) {
-            Toast.makeText(this, "GeckoView eklenti altyapısı hazır değil", Toast.LENGTH_LONG).show();
+            Cokme.kaydet(e);
+            bosMesaj(kuruluKutu, "Eklentiler okunamadı.");
         }
     }
 
-    private void eylemMenusu(final int sira) {
-        if (sira < 0 || sira >= eklentiler.size()) return;
-        final WebExtension e = eklentiler.get(sira);
-        final boolean acik = e.metaData == null || e.metaData.enabled;
-        String[] secenekler = {acik ? "Devre dışı bırak" : "Etkinleştir", "Kaldır", "Ayrıntılar"};
+    private void eklentileriYerlestir(List<WebExtension> sonuc) {
+        if (kuruluKutu == null) return;
+        // başlığı koru, satırları yeniden kur
+        while (kuruluKutu.getChildCount() > 1) kuruluKutu.removeViewAt(kuruluKutu.getChildCount() - 1);
+        eklentiler.clear();
+        if (sonuc != null) eklentiler.addAll(sonuc);
+        if (eklentiler.isEmpty()) {
+            bosMesaj(kuruluKutu, "Henüz kurulu eklenti yok.");
+            return;
+        }
+        for (int i = 0; i < eklentiler.size(); i++) {
+            kuruluKutu.addView(eklentiSatiri(eklentiler.get(i), i));
+        }
+    }
+
+    private View eklentiSatiri(final WebExtension e, final int sira) {
+        final WebExtension.MetaData m = e.metaData;
+        boolean acik = m == null || m.enabled;
+
+        LinearLayout satir = new LinearLayout(this);
+        satir.setOrientation(LinearLayout.HORIZONTAL);
+        satir.setGravity(Gravity.CENTER_VERTICAL);
+        satir.setBackground(Ui.yuvarlak(this, renk(R.color.ox_kart), 12));
+        satir.setPadding(dp(12), dp(11), dp(12), dp(11));
+        satir.setClickable(true);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.bottomMargin = dp(8);
+        satir.setLayoutParams(slp);
+
+        ImageView ik = Ui.ikon(this, R.drawable.ic_eklenti, 22,
+                acik ? renk(R.color.ox_mavi) : renk(R.color.ox_ikincil));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        ilp.rightMargin = dp(12);
+        satir.addView(ik, ilp);
+
+        LinearLayout yazi = new LinearLayout(this);
+        yazi.setOrientation(LinearLayout.VERTICAL);
+        String ad = EklentiPrompt.eklentiAdi(e);
+        TextView adT = Ui.kalinMetin(this, ad, 15, renk(R.color.ox_metin));
+        adT.setSingleLine(true);
+        adT.setEllipsize(TextUtils.TruncateAt.END);
+        yazi.addView(adT);
+
+        String surum = m != null && m.version != null ? "v" + m.version : "";
+        String aciklama = m != null && m.description != null ? m.description : "";
+        String alt = (surum + (aciklama.isEmpty() ? "" : " · " + aciklama)).trim();
+        if (alt.isEmpty()) alt = e.id;
+        TextView altT = Ui.metin(this, alt, 12, renk(R.color.ox_ikincil));
+        altT.setSingleLine(true);
+        altT.setEllipsize(TextUtils.TruncateAt.END);
+        yazi.addView(altT);
+        satir.addView(yazi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView durumT = Ui.metin(this, acik ? "Açık" : "Kapalı", 11.5f,
+                acik ? renk(R.color.ox_mavi) : renk(R.color.ox_ikincil));
+        durumT.setPadding(dp(8), dp(3), dp(8), dp(3));
+        durumT.setBackground(Ui.yuvarlak(this, renk(R.color.ox_zemin), 10));
+        satir.addView(durumT);
+
+        satir.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (sira >= 0 && sira < eklentiler.size()) eylemMenusu(eklentiler.get(sira));
+            }
+        });
+        return satir;
+    }
+
+    private void xpiKutusunuTazele() {
+        if (xpiKutu == null) return;
+        xpiKutu.removeAllViews();
+        File klasor = null;
+        try {
+            klasor = Indirme.klasor(this);
+        } catch (Throwable ignored) {
+        }
+        if (klasor == null) return;
+        File[] dosyalar = klasor.listFiles();
+        List<File> xpiler = new ArrayList<>();
+        if (dosyalar != null) {
+            for (File f : dosyalar) {
+                if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".xpi")) xpiler.add(f);
+            }
+        }
+        if (xpiler.isEmpty()) return;
+        bolumBasligi(xpiKutu, "İndirilen eklenti dosyaları (.xpi)", 0);
+        for (final File f : xpiler) {
+            LinearLayout satir = new LinearLayout(this);
+            satir.setOrientation(LinearLayout.HORIZONTAL);
+            satir.setGravity(Gravity.CENTER_VERTICAL);
+            satir.setBackground(Ui.yuvarlak(this, renk(R.color.ox_kart), 12));
+            satir.setPadding(dp(12), dp(11), dp(12), dp(11));
+            satir.setClickable(true);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.bottomMargin = dp(8);
+            satir.setLayoutParams(slp);
+
+            ImageView ik = Ui.ikon(this, R.drawable.ic_dosya, 22, renk(R.color.ox_turuncu));
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            ilp.rightMargin = dp(12);
+            satir.addView(ik, ilp);
+
+            LinearLayout yazi = new LinearLayout(this);
+            yazi.setOrientation(LinearLayout.VERTICAL);
+            TextView adT = Ui.kalinMetin(this, f.getName(), 14, renk(R.color.ox_metin));
+            adT.setSingleLine(true);
+            adT.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            yazi.addView(adT);
+            TextView altT = Ui.metin(this, Indirme.boyutYazi(f.length()) + " · dokun → kur",
+                    12, renk(R.color.ox_ikincil));
+            yazi.addView(altT);
+            satir.addView(yazi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            satir.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    sorKur(f);
+                }
+            });
+            xpiKutu.addView(satir);
+        }
+    }
+
+    private void eylemMenusu(final WebExtension e) {
+        final WebExtension.MetaData m = e.metaData;
+        final boolean acik = m == null || m.enabled;
+        List<String> sec = new ArrayList<>();
+        sec.add(acik ? "Devre dışı bırak" : "Etkinleştir");
+        sec.add("Kaldır");
+        sec.add("Ayrıntılar");
+        final String amo = m != null ? m.amoListingUrl : null;
+        if (amo != null && !amo.isEmpty()) sec.add("AMO sayfası");
+
         new AlertDialog.Builder(this)
-                .setTitle(e.metaData != null && e.metaData.name != null ? e.metaData.name : e.id)
-                .setItems(secenekler, new android.content.DialogInterface.OnClickListener() {
+                .setTitle(EklentiPrompt.eklentiAdi(e))
+                .setItems(sec.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
-                        if (w == 0) {
-                            if (acik) denetleyici().disable(e, WebExtension.DisabledFlags.USER);
-                            else denetleyici().enable(e, WebExtensionController.EnableSource.USER);
-                            listele();
-                        } else if (w == 1) {
-                            denetleyici().uninstall(e);
-                            listele();
-                        } else {
-                            String bilgi = "Kimlik: " + e.id
-                                    + "\nSürüm: " + (e.metaData != null ? e.metaData.version : "?")
-                                    + "\nAçıklama: " + (e.metaData != null ? e.metaData.description : "")
-                                    + "\nKaynak: " + e.location;
-                            new AlertDialog.Builder(EklentiEkrani.this)
-                                    .setTitle("Eklenti ayrıntıları")
-                                    .setMessage(bilgi)
-                                    .setPositiveButton("Tamam", null).show();
+                    public void onClick(DialogInterface d, int w) {
+                        WebExtensionController c = denetleyici();
+                        if (c == null) return;
+                        try {
+                            if (w == 0) {
+                                if (acik) c.disable(e, WebExtension.DisabledFlags.USER);
+                                else c.enable(e, WebExtensionController.EnableSource.USER);
+                                tazele();
+                            } else if (w == 1) {
+                                new AlertDialog.Builder(EklentiEkrani.this)
+                                        .setTitle("Kaldırılsın mı?")
+                                        .setMessage(EklentiPrompt.eklentiAdi(e) + " kaldırılacak.")
+                                        .setPositiveButton("Kaldır", new DialogInterface.OnClickListener() {
+                                            @Override
+                                            public void onClick(DialogInterface d, int w) {
+                                                try {
+                                                    WebExtensionController cc = denetleyici();
+                                                    if (cc != null) cc.uninstall(e);
+                                                } catch (Throwable ignored) {
+                                                }
+                                                tazele();
+                                            }
+                                        })
+                                        .setNegativeButton("İptal", null)
+                                        .show();
+                            } else if (w == 2) {
+                                StringBuilder sb = new StringBuilder();
+                                sb.append("Ad: ").append(EklentiPrompt.eklentiAdi(e)).append("\n");
+                                sb.append("Kimlik: ").append(e.id).append("\n");
+                                sb.append("Sürüm: ").append(m != null ? m.version : "?").append("\n");
+                                sb.append("Açıklama: ").append(m != null && m.description != null
+                                        ? m.description : "—").append("\n");
+                                sb.append("Durum: ").append(acik ? "Açık" : "Kapalı").append("\n");
+                                sb.append("Gizli sekmede: ")
+                                        .append(m == null ? "?" : (m.allowedInPrivateBrowsing ? "izinli" : "kapalı"))
+                                        .append("\n");
+                                sb.append("Kaynak: ").append(e.location);
+                                new AlertDialog.Builder(EklentiEkrani.this)
+                                        .setTitle("Eklenti ayrıntıları")
+                                        .setMessage(sb.toString())
+                                        .setPositiveButton("Tamam", null)
+                                        .show();
+                            } else if (w == 3) {
+                                amoAcBasla(amo);
+                            }
+                        } catch (Throwable ex) {
+                            EklentiPrompt.bilgi(EklentiEkrani.this, "İşlem yapılamadı");
                         }
                     }
-                }).show();
+                })
+                .show();
+    }
+
+    /** Verilen adresi tarayıcıda açar (bu ekranı kapatmaz). */
+    private void amoAcBasla(String adres) {
+        try {
+            Intent i = new Intent(this, AnaEkran.class);
+            i.setAction(Intent.ACTION_VIEW);
+            i.setData(Uri.parse(adres));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+            finish();
+        } catch (Throwable ignored) {
+        }
     }
 
     private void xpiSec() {
@@ -273,17 +549,17 @@ public class EklentiEkrani extends Activity {
 
     private void adrestenKur() {
         final EditText giris = new EditText(this);
-        giris.setHint("https://.../eklenti.xpi");
+        giris.setHint("https://.../eklenti.xpi  veya  AMO sayfası");
         giris.setTextColor(renk(R.color.ox_metin));
         giris.setHintTextColor(renk(R.color.ox_ikincil));
         new AlertDialog.Builder(this)
                 .setTitle("Adresten eklenti kur")
-                .setMessage("Eklenti dosyasının (.xpi) adresini yaz. İmzalı olmalıdır.")
+                .setMessage("İmzalı .xpi dosyasının adresini ya da addons.mozilla.org sayfasının adresini yaz.")
                 .setView(giris)
-                .setPositiveButton("Kur", new android.content.DialogInterface.OnClickListener() {
+                .setPositiveButton("Kur", new DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
-                        kur(giris.getText().toString().trim());
+                    public void onClick(DialogInterface d, int w) {
+                        kurAdres(giris.getText().toString().trim());
                     }
                 })
                 .setNegativeButton("İptal", null)
@@ -296,7 +572,9 @@ public class EklentiEkrani extends Activity {
         if (requestCode != ISTEK_XPI || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         try {
             Uri u = data.getData();
-            File hedef = new File(getFilesDir(), "eklenti-" + System.currentTimeMillis() + ".xpi");
+            File klasor = new File(getFilesDir(), "eklentiler");
+            if (!klasor.exists()) klasor.mkdirs();
+            File hedef = new File(klasor, "eklenti-" + System.currentTimeMillis() + ".xpi");
             InputStream in = getContentResolver().openInputStream(u);
             if (in == null) {
                 Toast.makeText(this, "Dosya okunamadı", Toast.LENGTH_SHORT).show();
@@ -308,48 +586,94 @@ public class EklentiEkrani extends Activity {
             while ((r = in.read(b)) > 0) o.write(b, 0, r);
             o.close();
             in.close();
-            kur("file://" + hedef.getAbsolutePath());
-        } catch (Exception e) {
+            kurDosya(hedef);
+        } catch (Throwable e) {
+            Cokme.kaydet(e);
             Toast.makeText(this, "Eklenti okunamadı: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
-    private void kur(String adres) {
-        if (adres.isEmpty()) return;
+    /** Bir .xpi dosyasını kurmadan önce kullanıcıya sorar. */
+    private void sorKur(final File xpi) {
+        if (xpi == null || !xpi.exists()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Eklenti kurulsun mu?")
+                .setMessage(xpi.getName() + "\n" + Indirme.boyutYazi(xpi.length())
+                        + "\n\nDosyadan kurulacak. İzinler bir sonraki adımda sorulur.")
+                .setPositiveButton("Kur", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        kurDosya(xpi);
+                    }
+                })
+                .setNegativeButton("Vazgeç", null)
+                .show();
+    }
+
+    private void kurDosya(File xpi) {
         try {
-            durum.setText("Kuruluyor: " + adres);
+            durum("Kuruluyor: " + xpi.getName());
+            kur("file://" + xpi.getAbsolutePath());
+        } catch (Throwable e) {
+            Cokme.kaydet(e);
+            durum("Kurulamadı: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void kurAdres(String adres) {
+        if (adres == null || adres.isEmpty()) return;
+        if (!adres.startsWith("http://") && !adres.startsWith("https://")
+                && !adres.startsWith("file://")) {
+            Toast.makeText(this, "Adres http(s):// ile başlamalı", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        kur(adres);
+    }
+
+    /** Eklentiyi GeckoView'a kurar; izin penceresini EklentiPrompt sorar. */
+    private void kur(String adres) {
+        WebExtensionController d = denetleyici();
+        if (d == null) {
+            durum("GeckoView eklenti altyapısı hazır değil.");
+            return;
+        }
+        try {
+            durum("Kuruluyor…");
             GeckoResult<WebExtension> sonuc = adres.startsWith("file://")
-                    ? denetleyici().install(adres, WebExtensionController.INSTALLATION_METHOD_FROM_FILE)
-                    : denetleyici().install(adres);
+                    ? d.install(adres, WebExtensionController.INSTALLATION_METHOD_FROM_FILE)
+                    : d.install(adres);
             sonuc.accept(new GeckoResult.Consumer<WebExtension>() {
                 @Override
-                public void accept(WebExtension e) {
-                    runOnUiThread(new Runnable() {
+                public void accept(final WebExtension e) {
+                    Ekran.sonra(new Runnable() {
                         @Override
                         public void run() {
-                            Toast.makeText(EklentiEkrani.this, "Eklenti kuruldu", Toast.LENGTH_SHORT).show();
-                            durum.setText("Eklentiler GeckoView (Firefox) eklenti altyapısıyla çalışır.");
-                            listele();
+                            durum("Kuruldu: " + EklentiPrompt.eklentiAdi(e));
+                            tazele();
+                            EklentiPrompt.bilgi(EklentiEkrani.this, "Eklenti kuruldu");
                         }
                     });
                 }
             }, new GeckoResult.Consumer<Throwable>() {
                 @Override
                 public void accept(final Throwable e) {
-                    runOnUiThread(new Runnable() {
+                    Ekran.sonra(new Runnable() {
                         @Override
                         public void run() {
-                            Toast.makeText(EklentiEkrani.this,
-                                    "Kurulamadı: " + e.getClass().getSimpleName()
-                                            + (e.getMessage() == null ? "" : " — " + e.getMessage()),
-                                    Toast.LENGTH_LONG).show();
-                            durum.setText("Kurulum başarısız. Eklenti imzalı (.xpi) olmalı ve izin isteyebilir.");
+                            Cokme.kaydet(e);
+                            String neden = e.getClass().getSimpleName()
+                                    + (e.getMessage() == null || e.getMessage().isEmpty()
+                                    ? "" : " — " + e.getMessage());
+                            durum("Kurulamadı: " + neden);
+                            EklentiPrompt.bilgi(EklentiEkrani.this,
+                                    "Kurulamadı: " + e.getClass().getSimpleName());
                         }
                     });
                 }
             });
         } catch (Throwable e) {
-            Toast.makeText(this, "Kurulamadı: " + e, Toast.LENGTH_LONG).show();
+            Cokme.kaydet(e);
+            durum("Kurulamadı: " + e.getClass().getSimpleName());
         }
     }
 

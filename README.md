@@ -9,13 +9,13 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.6.0 (versionCode 26000) |
+| Sürüm | 2.7.0 (versionCode 27000) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
 | APK | ~103 MB (motor gömülü, dexler sıkıştırılmamış) |
 
-## Arayüz (v2.6)
+## Arayüz (v2.7)
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -146,6 +146,25 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.7.0** —
+  - **Eklentiler ekranı yenilendi** (`EklentiEkrani.java`): üstte **“Firefox Eklentilerini keşfet”**
+    kartı — `addons.mozilla.org` sayfasını OX Browser'da açar; altında “Kurulu eklentiler”
+    (ikon, ad, sürüm, açıklama, Açık/Kapalı durumu; dokun → Devre dışı/Etkinleştir, Kaldır,
+    Ayrıntılar, AMO sayfası), “İndirilen eklenti dosyaları (.xpi)” listesi (dokun → kur),
+    “Dosyadan kur (.xpi)” ve “Adresten kur” düğmeleri, “Nasıl kurulur?” açıklaması.
+  - **Menüye “Eklenti ekle (Firefox sayfası)”** satırı eklendi → doğrudan AMO'yu açar.
+  - **AMO'dan kurulum akışı çalışır hâle geldi**: `addons.mozilla.org`'da “Add to Firefox / İndir”
+    → `.xpi` indirilir → “Eklenti indi” bildirimi (dokun → Eklentiler ekranı, kurulum onayı) →
+    izin penceresi → eklenti kurulur.
+  - **Eklenti kurarken uygulamanın kapanması düzeltildi**: izin penceresi artık
+    `WebExtensionController.PromptDelegate` için uygulama düzeyinde tek kez kurulur
+    (`EklentiPrompt.java`) ve her zaman o an ön planda olan **canlı** ekrana bağlanır
+    (`Ekran.java`). Önceden pencere, kapanmış Eklentiler ekranına bağlıydı (kapanmış ekran
+    üzerinde pencere açma → çökme). Kurulum, güncelleme ve ek izin pencerelerinin hepsi
+    güvenli; canlı ekran yoksa istek reddedilir, uygulama çalışmaya devam eder.
+  - GeckoView geri çağrımları ve tüm iç pencereler artık güvenli sarmalayıcıyla (`uiYap`) çalışır:
+    ekran kapandıktan sonra gelen istekler çökme yerine sessizce `ox-son-hata.txt` dosyasına yazılır.
+
 - **2.6.0** —
   - **Sekmeler iki ayrı pencere**: sekmeler ekranında **Normal** ve **Gizli** pencereleri ayrı
     sayfalar olarak ayrıldı (üstte "Normal (n) | Gizli (n)" seçici). Pencere başına sekmeler,
@@ -182,13 +201,15 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.6.0)
+## Bilinen sınırlar (2.7.0)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.
 - Oturum geri yükleme (uygulama kapanınca sekmeler) yok.
 - Yalnız arm64-v8a. İndirilenler `Android/data/dev.obrix.ox/files/Download` altında.
 - Eklentiler GeckoView'ın desteklediği WebExtension API'leriyle sınırlıdır.
+- addons.mozilla.org sayfasından doğrudan kurulum GeckoView'da yoktur: sayfadaki “Add to Firefox”
+  `.xpi` dosyasını indirir, kurulum uygulama içindeki izin penceresiyle yapılır.
 
 ## Kaynaklar
 

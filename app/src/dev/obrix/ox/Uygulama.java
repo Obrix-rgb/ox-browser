@@ -92,6 +92,10 @@ public class Uygulama extends Application {
             calismaZamani.notifyTelemetryPrefChanged(false);
             calismaZamani.getSettings().setFingerprintingProtection(Ayarlar.parmakIzi());
             calismaZamani.getSettings().setBaselineFingerprintingProtection(Ayarlar.parmakIzi());
+
+            // Eklenti izin pencereleri (kurulum / güncelleme / ek izin): uygulama düzeyinde,
+            // her zaman o an ön planda olan canlı ekrana bağlanır — kapanmış ekran çökmesi olmaz.
+            EklentiPrompt.kur();
         } catch (Throwable t) {
             hata = t.getClass().getSimpleName() + ": " + t.getMessage();
         }
