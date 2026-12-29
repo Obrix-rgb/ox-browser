@@ -83,6 +83,7 @@ public class AnaEkran extends Activity {
     private ImageView artiDugmesi;
     private ImageView menuDugmesi;
     private TextView sekmeSayaci;
+    private TextView kalkanRozeti;      // adres çubuğundaki engellenen izleyici sayacı
     private FrameLayout sayfaKatmani;   // alt sayfalar (bottom sheet)
     private FrameLayout sekmeKatmani;   // sekmeler ekranı
     private boolean sekmePaneliGizli;   // sekmeler ekranının açık penceresi
@@ -166,6 +167,11 @@ public class AnaEkran extends Activity {
             }
         }
         sekmeler.clear();
+        // "Uygulama kapanınca geçmişi sil" açıksa geçmiş temizlenir
+        try {
+            if (Ayarlar.cikistaGecmisSil()) Depo.gecmisiTemizle(getApplicationContext());
+        } catch (Throwable ignored) {
+        }
         super.onDestroy();
     }
 
@@ -306,6 +312,26 @@ public class AnaEkran extends Activity {
             }
         });
         hap.addView(adresKutusu, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // engellenen izleyici sayacı (kalkan): yalnız o sayfada engelleme varsa görünür
+        kalkanRozeti = Ui.kalinMetin(this, "", 11.5f, Ui.renk(this, R.color.ox_turuncu));
+        kalkanRozeti.setGravity(Gravity.CENTER);
+        kalkanRozeti.setPadding(Ui.dp(this, 7), Ui.dp(this, 2), Ui.dp(this, 7), Ui.dp(this, 2));
+        kalkanRozeti.setBackground(Ui.yuvarlak(this, Ui.renk(this, R.color.ox_kart), 11));
+        kalkanRozeti.setVisibility(View.GONE);
+        kalkanRozeti.setContentDescription("Engellenen izleyiciler");
+        kalkanRozeti.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Sekme t = etkinSekme();
+                if (t != null) kalkanSayfasiAc(t);
+            }
+        });
+        LinearLayout.LayoutParams krlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        krlp.leftMargin = Ui.dp(this, 4);
+        krlp.rightMargin = Ui.dp(this, 2);
+        hap.addView(kalkanRozeti, krlp);
 
         paylasDugmesi = Ui.ikon(this, R.drawable.ic_paylas, 22, ikincil);
         paylasDugmesi.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 44)));
@@ -769,7 +795,22 @@ public class AnaEkran extends Activity {
         gosterAdres(t);
         geriDugme.setAlpha(t.geri ? 1f : 0.4f);
         sekmeSayaci.setText(String.valueOf(sekmeler.size()));
+        kalkanRozetiGuncelle(t);
         guvenlikGuncelle();
+    }
+
+    /** Adres çubuğundaki 🛡 sayacını günceller. */
+    private void kalkanRozetiGuncelle(Sekme t) {
+        try {
+            if (kalkanRozeti == null) return;
+            if (t != null && t.kalkan > 0) {
+                kalkanRozeti.setText("🛡 " + t.kalkan);
+                kalkanRozeti.setVisibility(View.VISIBLE);
+            } else {
+                kalkanRozeti.setVisibility(View.GONE);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Gizli sekmede ekran görüntüsü / son uygulamalar önizlemesi engellenir. */
@@ -1079,6 +1120,7 @@ public class AnaEkran extends Activity {
             public void onContentBlocked(GeckoSession s, ContentBlocking.BlockEvent olay) {
                 if (t.oturum != s) return;
                 t.kalkan++;
+                if (t == etkinSekme()) kalkanRozetiGuncelle(t);
             }
         });
 
@@ -1093,6 +1135,11 @@ public class AnaEkran extends Activity {
             public GeckoResult<Integer> onContentPermissionRequest(final GeckoSession session,
                                                                    final ContentPermission perm) {
                 if (perm.permission == PERMISSION_GEOLOCATION) {
+                    return GeckoResult.fromValue(ContentPermission.VALUE_DENY);
+                }
+                // Yerel ağ / yakındaki cihaz erişimi: gizlilik için her zaman reddedilir
+                if (perm.permission == PERMISSION_LOCAL_NETWORK_ACCESS
+                        || perm.permission == PERMISSION_LOCAL_DEVICE_ACCESS) {
                     return GeckoResult.fromValue(ContentPermission.VALUE_DENY);
                 }
                 if (perm.permission == PERMISSION_AUTOPLAY_INAUDIBLE
@@ -1989,6 +2036,8 @@ public class AnaEkran extends Activity {
         if (izin == GeckoSession.PermissionDelegate.PERMISSION_TRACKING) return "İzleme koruması istisnası";
         if (izin == GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS) return "DRM (medya)";
         if (izin == GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS) return "Depolama erişimi";
+        if (izin == GeckoSession.PermissionDelegate.PERMISSION_LOCAL_NETWORK_ACCESS) return "Yerel ağdaki cihazlara erişmek";
+        if (izin == GeckoSession.PermissionDelegate.PERMISSION_LOCAL_DEVICE_ACCESS) return "Yakındaki cihazlara erişmek";
         return "İzin isteniyor";
     }
 }

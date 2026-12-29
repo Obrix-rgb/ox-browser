@@ -39,7 +39,7 @@ public final class Ayarlar {
     }
 
     public static int gizlilik() {
-        return p().getInt("gizlilik", GIZLILIK_STANDART);
+        return p().getInt("gizlilik", GIZLILIK_KATI);
     }
 
     public static void gizlilik(int v) {
@@ -80,6 +80,72 @@ public final class Ayarlar {
 
     public static void doh(boolean v) {
         p().edit().putBoolean("doh", v).apply();
+    }
+
+    /** DNS-over-HTTPS sağlayıcıları: {ad, URI}. Varsayılan: Quad9 (#0). */
+    public static final String[][] DOH_SAGLAYICILARI = {
+            {"Quad9", "https://dns.quad9.net/dns-query"},
+            {"Cloudflare", "https://cloudflare-dns.com/dns-query"},
+            {"Mullvad", "https://dns.mullvad.net/dns-query"},
+    };
+
+    public static int dohSaglayici() {
+        int i = p().getInt("doh_saglayici", 0);
+        return Math.max(0, Math.min(i, DOH_SAGLAYICILARI.length - 1));
+    }
+
+    public static void dohSaglayici(int v) {
+        p().edit().putInt("doh_saglayici", v).apply();
+    }
+
+    public static String dohSaglayiciAdi() {
+        return DOH_SAGLAYICILARI[dohSaglayici()][0];
+    }
+
+    public static String dohUri() {
+        return DOH_SAGLAYICILARI[dohSaglayici()][1];
+    }
+
+    /** Yerel ağ erişimini (LNA) engelle: siteler 192.168.x.x / localhost cihazlara ulaşmasın. */
+    public static boolean lnaEngelle() {
+        return p().getBoolean("lna_engelle", true);
+    }
+
+    public static void lnaEngelle(boolean v) {
+        p().edit().putBoolean("lna_engelle", v).apply();
+    }
+
+    /**
+     * Güvenli gezinme (Google Safe Browsing). Açıkken ziyaret edilen adresler
+     * Google'a özetlenmiş olarak sorgulanır; gizlilik için varsayılan KAPALI.
+     */
+    public static boolean safeBrowsing() {
+        return p().getBoolean("safe_browsing", false);
+    }
+
+    public static void safeBrowsing(boolean v) {
+        p().edit().putBoolean("safe_browsing", v).apply();
+    }
+
+    /** Uygulama kapanırken geçmişi sil. */
+    public static boolean cikistaGecmisSil() {
+        return p().getBoolean("cikista_gecmis_sil", false);
+    }
+
+    public static void cikistaGecmisSil(boolean v) {
+        p().edit().putBoolean("cikista_gecmis_sil", v).apply();
+    }
+
+    /**
+     * Eklentiler gizli (özel) sekmelerde de çalışsın mı? Varsayılan: hayır.
+     * Yeni kurulan ve toplu olarak mevcut eklentilere uygulanır.
+     */
+    public static boolean eklentiGizli() {
+        return p().getBoolean("eklenti_gizli", false);
+    }
+
+    public static void eklentiGizli(boolean v) {
+        p().edit().putBoolean("eklenti_gizli", v).apply();
     }
 
     public static boolean parmakIzi() {

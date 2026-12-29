@@ -60,7 +60,32 @@ public class AyarlarEkrani extends Activity {
     }
 
     private void arayuzKur() {
-        baslik("OX Browser " + Guncelleme.mevcutAd(this), 20);
+        // ---- üst çubuk: geri + başlık ----
+        LinearLayout ust = new LinearLayout(this);
+        ust.setOrientation(LinearLayout.HORIZONTAL);
+        ust.setGravity(Gravity.CENTER_VERTICAL);
+        ust.setPadding(0, dp(2), 0, dp(6));
+        android.widget.ImageView geri = Ui.ikon(this, R.drawable.ic_geri, 24, renk(R.color.ox_metin));
+        geri.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        geri.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        geri.setContentDescription("Geri");
+        geri.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        ust.addView(geri);
+        LinearLayout baslikKutu = new LinearLayout(this);
+        baslikKutu.setOrientation(LinearLayout.VERTICAL);
+        TextView baslikT = Ui.kalinMetin(this, "Ayarlar", 20, renk(R.color.ox_metin));
+        baslikKutu.addView(baslikT);
+        TextView altT = Ui.metin(this, "OX Browser " + Guncelleme.mevcutAd(this), 12, renk(R.color.ox_ikincil));
+        baslikKutu.addView(altT);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        blp.leftMargin = dp(4);
+        ust.addView(baslikKutu, blp);
+        icerik.addView(ust);
 
         // ---- Görünüm ----
         bolum("GÖRÜNÜM");
@@ -148,9 +173,29 @@ public class AyarlarEkrani extends Activity {
                     }
                 });
 
+        anahtar("Yerel ağ erişimini engelle",
+                "Sitelerin modem, yazıcı, akıllı ev cihazları gibi yerel ağdaki adreslere istek atmasını önler",
+                Ayarlar.lnaEngelle(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.lnaEngelle(secili);
+                        Uygulama.ayarlariUygula();
+                    }
+                });
+
+        anahtar("Güvenli gezinme (Google)",
+                "Ziyaret edilen adres Google Safe Browsing'e sorgulanır — gizlilik için kapalı tut",
+                Ayarlar.safeBrowsing(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.safeBrowsing(secili);
+                        Uygulama.ayarlariUygula();
+                    }
+                });
+
         // ---- Bağlantı ----
         bolum("BAĞLANTI");
-        anahtar("Yalnız HTTPS", "Şifresiz bağlantıları engeller (özel sekmelerde her zaman açık)",
+        anahtar("Yalnız HTTPS", "Şifresiz (http) bağlantıları engeller (özel sekmelerde her zaman açık)",
                 Ayarlar.httpsOnly(), new CompoundButton.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(CompoundButton v, boolean secili) {
@@ -159,7 +204,8 @@ public class AyarlarEkrani extends Activity {
                     }
                 });
 
-        anahtar("DNS over HTTPS (Quad9)", "DNS sorguları şifreli gider, sağlayıcı kaydı tutmaz",
+        anahtar("DNS over HTTPS (" + Ayarlar.dohSaglayiciAdi() + ")",
+                "DNS sorguları şifreli gider; sağlayıcı kayıt tutmaz",
                 Ayarlar.doh(), new CompoundButton.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(CompoundButton v, boolean secili) {
@@ -167,6 +213,24 @@ public class AyarlarEkrani extends Activity {
                         Uygulama.ayarlariUygula();
                     }
                 });
+
+        final String[] dohAdlari = new String[Ayarlar.DOH_SAGLAYICILARI.length];
+        for (int i = 0; i < dohAdlari.length; i++) dohAdlari[i] = Ayarlar.DOH_SAGLAYICILARI[i][0];
+        secim("DoH sağlayıcısı", Ayarlar.dohSaglayiciAdi(), new Runnable() {
+            @Override
+            public void run() {
+                new AlertDialog.Builder(AyarlarEkrani.this)
+                        .setTitle("DoH sağlayıcısı")
+                        .setItems(dohAdlari, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                Ayarlar.dohSaglayici(w);
+                                Uygulama.ayarlariUygula();
+                                tekrarCiz();
+                            }
+                        }).show();
+            }
+        });
 
         String[] motorAdlari = new String[Ayarlar.ARAMA_MOTORLARI.length];
         for (int i = 0; i < motorAdlari.length; i++) motorAdlari[i] = Ayarlar.ARAMA_MOTORLARI[i][0];
@@ -228,6 +292,13 @@ public class AyarlarEkrani extends Activity {
                 Toast.makeText(AyarlarEkrani.this, "Geçmiş temizlendi", Toast.LENGTH_SHORT).show();
             }
         });
+        anahtar("Uygulama kapanınca geçmişi sil", "Tarayıcı kapatılınca geçmiş kayıtları silinir",
+                Ayarlar.cikistaGecmisSil(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.cikistaGecmisSil(secili);
+                    }
+                });
 
         // ---- İndirilenler ----
         bolum("İNDİRİLENLER");
@@ -246,6 +317,15 @@ public class AyarlarEkrani extends Activity {
                 startActivity(new Intent(AyarlarEkrani.this, EklentiEkrani.class));
             }
         });
+        anahtar("Eklentiler gizli sekmede de çalışsın",
+                "Kapalıyken eklentiler özel pencerelerde devre dışı kalır (önerilir)",
+                Ayarlar.eklentiGizli(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        Ayarlar.eklentiGizli(secili);
+                        EklentiEkrani.gizliTerkibiUygula(AyarlarEkrani.this, secili);
+                    }
+                });
 
         // ---- Güncelleme / Hakkında ----
         bolum("GÜNCELLEME");

@@ -9,7 +9,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.7.2 (versionCode 27002) |
+| Sürüm | 2.8.0 (versionCode 28000) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
@@ -146,6 +146,29 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.8.0** —
+  - **Eklentiler gizli sekmede de çalışsın mı?** — iki yerden yönetilir:
+    Eklentiler ekranında üstteki **"Gizli sekmede de çalışsın"** anahtarı (tüm eklentilere topluca
+    uygulanır + yeni kurulanlar için varsayılan olur) ve her eklentinin menüsündeki
+    **"Gizli sekmede çalışsın / çalışmasın"** satırı (tek eklenti için
+    `WebExtensionController.setAllowedInPrivateBrowsing`). Gizli izni olan eklentiler listede
+    **"Gizli"** rozetiyle görünür. Varsayılan: **kapalı** (özel pencerede eklenti çalışmaz).
+  - **Gizliliği artıran yeni ayarlar** (Ayarlar ekranı):
+    - **Yerel ağ erişimini engelle (LNA)** — `setLnaEnabled/setLnaBlocking/setLnaBlockTrackers`;
+      siteler 192.168.x.x / localhost gibi yerel adreslere (modem, yazıcı, IoT) istek atamaz;
+      yerel ağ izin istekleri otomatik reddedilir. Varsayılan: açık.
+    - **Güvenli gezinme (Google)** — açıkken adresler Google Safe Browsing'e sorgulanır;
+      **gizlilik için varsayılan kapalı** (`SafeBrowsing.NONE`).
+    - **DoH sağlayıcısı** seçimi: Quad9 (varsayılan) / Cloudflare / Mullvad
+      (`trustedRecursiveResolverUri`).
+    - **Uygulama kapanınca geçmişi sil** (varsayılan kapalı).
+    - Özel sekmelerde **parmak izi koruması her zaman açık** (`setFingerprintingProtectionPrivateBrowsing`).
+    - "Yalnız HTTPS" kapalıyken bile **özel sekmelerde yalnız HTTPS** zorunlu (`HTTPS_ONLY_PRIVATE`).
+    - Yeni kurulumlarda koruma düzeyi varsayılanı **"Katı (önerilen)"** yapıldı.
+  - **Arayüz**: adres çubuğunda **engellenen izleyici sayacı** (`🛡 N`) — dokununca o sayfanın
+    kalkan listesi açılır; Ayarlar ve Eklentiler ekranlarına **geri oku** ve başlık eklendi;
+    Yalnız HTTPS açıklaması düzeltildi.
+
 - **2.7.2** —
   - **Güncelleme bildirimi gelmiyordu (2.6.0'dan sonra)**: `Guncelleme.kontrol` yeni sürümü
     `PackageInfo.versionCode` ile karşılaştırıyordu (`2.6.0` → 26000), etiketten çıkarılan kod ise
@@ -221,7 +244,7 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.7.2)
+## Bilinen sınırlar (2.8.0)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

@@ -82,8 +82,14 @@ public class Uygulama extends Application {
                     .appZygoteProcessEnabled(true)
                     .trustedRecursiveResolverMode(Ayarlar.doh()
                             ? GeckoRuntimeSettings.TRR_MODE_FIRST : GeckoRuntimeSettings.TRR_MODE_OFF)
-                    .trustedRecursiveResolverUri("https://dns.quad9.net/dns-query")
-                    .allowInsecureConnections(Ayarlar.httpsOnly() ? 2 : 0)
+                    .trustedRecursiveResolverUri(Ayarlar.dohUri())
+                    // Yerel ağ erişimi koruması: siteler 192.168.x.x, localhost gibi adreslere
+                    // istek atamaz. Tracker'lara giden yerel istekler de engellenir.
+                    .setLnaEnabled(Ayarlar.lnaEngelle())
+                    .setLnaBlocking(true)
+                    .setLnaBlockTrackers(true)
+                    .allowInsecureConnections(Ayarlar.httpsOnly()
+                            ? GeckoRuntimeSettings.HTTPS_ONLY : GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE)
                     .contentBlocking(kalkanAyarlari())
                     .build();
 
@@ -92,6 +98,8 @@ public class Uygulama extends Application {
             calismaZamani.notifyTelemetryPrefChanged(false);
             calismaZamani.getSettings().setFingerprintingProtection(Ayarlar.parmakIzi());
             calismaZamani.getSettings().setBaselineFingerprintingProtection(Ayarlar.parmakIzi());
+            // Gizli sekmelerde parmak izi koruması HER ZAMAN açık.
+            calismaZamani.getSettings().setFingerprintingProtectionPrivateBrowsing(true);
 
             // Eklenti izin pencereleri (kurulum / güncelleme / ek izin): uygulama düzeyinde,
             // her zaman o an ön planda olan canlı ekrana bağlanır — kapanmış ekran çökmesi olmaz.
@@ -143,7 +151,8 @@ public class Uygulama extends Application {
                         ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED)
                 .strictSocialTrackingProtection(true)
                 .emailTrackerBlockingPrivateMode(true)
-                .safeBrowsing(ContentBlocking.SafeBrowsing.DEFAULT)
+                .safeBrowsing(Ayarlar.safeBrowsing()
+                        ? ContentBlocking.SafeBrowsing.DEFAULT : ContentBlocking.SafeBrowsing.NONE)
                 .build();
     }
 
@@ -170,8 +179,16 @@ public class Uygulama extends Application {
         s.setFingerprintingProtection(Ayarlar.parmakIzi());
         s.setBaselineFingerprintingProtection(Ayarlar.parmakIzi());
         s.setGlobalPrivacyControl(Ayarlar.gpc());
-        s.setAllowInsecureConnections(Ayarlar.httpsOnly() ? 2 : 0);
+        // Ayarlar kapalı olsa bile özel sekmelerde yalnız HTTPS
+        s.setAllowInsecureConnections(Ayarlar.httpsOnly()
+                ? GeckoRuntimeSettings.HTTPS_ONLY : GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE);
         s.setTrustedRecursiveResolverMode(Ayarlar.doh()
                 ? GeckoRuntimeSettings.TRR_MODE_FIRST : GeckoRuntimeSettings.TRR_MODE_OFF);
+        s.setTrustedRecursiveResolverUri(Ayarlar.dohUri());
+        s.setFingerprintingProtectionPrivateBrowsing(true);
+        try {
+            s.setLnaEnabled(Ayarlar.lnaEngelle());
+        } catch (Throwable ignored) {
+        }
     }
 }

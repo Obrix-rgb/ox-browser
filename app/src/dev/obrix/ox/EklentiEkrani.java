@@ -2,6 +2,7 @@ package dev.obrix.ox;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
@@ -10,10 +11,12 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -85,8 +88,26 @@ public class EklentiEkrani extends Activity {
         kaydirma.addView(kok);
 
         // ---- başlık ----
+        LinearLayout ust = new LinearLayout(this);
+        ust.setOrientation(LinearLayout.HORIZONTAL);
+        ust.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView geri = Ui.ikon(this, R.drawable.ic_geri, 24, renk(R.color.ox_metin));
+        geri.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        geri.setScaleType(ImageView.ScaleType.CENTER);
+        geri.setContentDescription("Geri");
+        geri.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        ust.addView(geri);
         TextView baslik = Ui.kalinMetin(this, "Eklentiler", 22, renk(R.color.ox_metin));
-        kok.addView(baslik);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        blp.leftMargin = dp(4);
+        ust.addView(baslik, blp);
+        kok.addView(ust);
         TextView altBaslik = Ui.metin(this, "GeckoView (Firefox) eklenti altyapısı · hesap yok, "
                 + "kurdukların yalnız bu cihazda", 12.5f, renk(R.color.ox_ikincil));
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
@@ -129,6 +150,9 @@ public class EklentiEkrani extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = dp(10);
         kok.addView(durumKutusu, slp);
+
+        // ---- gizli sekmelerde çalışma anahtarı (tüm eklentiler için varsayılan) ----
+        kok.addView(gizliAnahtari());
 
         // ---- kurulu eklentiler ----
         kuruluKutu = new LinearLayout(this);
@@ -245,6 +269,80 @@ public class EklentiEkrani extends Activity {
         lp.rightMargin = dp(8);
         t.setLayoutParams(lp);
         return t;
+    }
+
+    /** "Gizli sekmede de çalışsın" anahtarı: tüm eklentiler + yeni kurulanlar için varsayılan. */
+    private View gizliAnahtari() {
+        LinearLayout kutu = new LinearLayout(this);
+        kutu.setOrientation(LinearLayout.HORIZONTAL);
+        kutu.setGravity(Gravity.CENTER_VERTICAL);
+        kutu.setBackground(Ui.cerceveli(this, renk(R.color.ox_kart), renk(R.color.ox_cizgi), 12, 1f));
+        kutu.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        klp.topMargin = dp(14);
+        kutu.setLayoutParams(klp);
+
+        ImageView ik = Ui.ikon(this, R.drawable.ic_gizli, 20, renk(R.color.ox_ikincil));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        ilp.rightMargin = dp(12);
+        kutu.addView(ik, ilp);
+
+        LinearLayout yazi = new LinearLayout(this);
+        yazi.setOrientation(LinearLayout.VERTICAL);
+        TextView ad = Ui.kalinMetin(this, "Gizli sekmede de çalışsın", 14.5f, renk(R.color.ox_metin));
+        yazi.addView(ad);
+        TextView alt = Ui.metin(this,
+                "Kapalıyken eklentiler özel pencerelerde devre dışı kalır (önerilir). Açıkken tüm eklentiler ve yeni kurulanlar gizli sekmelerde de çalışır.",
+                11.5f, renk(R.color.ox_ikincil));
+        alt.setLineSpacing(dp(2), 1f);
+        yazi.addView(alt);
+        kutu.addView(yazi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Switch sw = new Switch(this);
+        sw.setChecked(Ayarlar.eklentiGizli());
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton v, boolean secili) {
+                Ayarlar.eklentiGizli(secili);
+                gizliTerkibiUygula(EklentiEkrani.this, secili);
+                durum(secili ? "Eklentiler gizli sekmelerde etkin" : "Eklentiler gizli sekmelerde devre dışı");
+                tazele();
+            }
+        });
+        kutu.addView(sw);
+        return kutu;
+    }
+
+    /**
+     * Tüm kurulu eklentiler için gizli sekme iznini topluca uygular.
+     * Ayarlar ekranından da çağrılır (anahtar orada da var).
+     */
+    static void gizliTerkibiUygula(Context c, boolean izin) {
+        try {
+            if (Uygulama.calismaZamani == null) return;
+            final WebExtensionController d = Uygulama.calismaZamani.getWebExtensionController();
+            d.list().accept(new GeckoResult.Consumer<List<WebExtension>>() {
+                @Override
+                public void accept(List<WebExtension> sonuc) {
+                    if (sonuc == null) return;
+                    for (WebExtension e : sonuc) {
+                        try {
+                            if (e.metaData != null && e.metaData.allowedInPrivateBrowsing == izin) continue;
+                            d.setAllowedInPrivateBrowsing(e, izin);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }, new GeckoResult.Consumer<Throwable>() {
+                @Override
+                public void accept(Throwable e) {
+                    Cokme.kaydet(e);
+                }
+            });
+        } catch (Throwable e) {
+            Cokme.kaydet(e);
+        }
     }
 
     private void bolumBasligi(LinearLayout ana, String baslik, int ustBosluk) {
@@ -391,6 +489,12 @@ public class EklentiEkrani extends Activity {
         durumT.setBackground(Ui.yuvarlak(this, renk(R.color.ox_zemin), 10));
         satir.addView(durumT);
 
+        if (m != null && m.allowedInPrivateBrowsing) {
+            TextView gizliT = Ui.metin(this, "Gizli", 11.5f, renk(R.color.ox_turuncu));
+            gizliT.setPadding(dp(8), dp(3), dp(0), dp(3));
+            satir.addView(gizliT);
+        }
+
         satir.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -459,9 +563,11 @@ public class EklentiEkrani extends Activity {
     private void eylemMenusu(final WebExtension e) {
         final WebExtension.MetaData m = e.metaData;
         final boolean acik = m == null || m.enabled;
+        final boolean gizliIzinli = m != null && m.allowedInPrivateBrowsing;
         List<String> sec = new ArrayList<>();
         sec.add(acik ? "Devre dışı bırak" : "Etkinleştir");
         sec.add("Kaldır");
+        sec.add(gizliIzinli ? "Gizli sekmede çalışmasın" : "Gizli sekmede çalışsın");
         sec.add("Ayrıntılar");
         final String amo = m != null ? m.amoListingUrl : null;
         if (amo != null && !amo.isEmpty()) sec.add("AMO sayfası");
@@ -496,6 +602,16 @@ public class EklentiEkrani extends Activity {
                                         .setNegativeButton("İptal", null)
                                         .show();
                             } else if (w == 2) {
+                                // Gizli sekmede çalışma iznini tek eklenti için değiştir
+                                try {
+                                    c.setAllowedInPrivateBrowsing(e, !gizliIzinli);
+                                    durum(EklentiPrompt.eklentiAdi(e)
+                                            + (gizliIzinli ? ": gizli sekmede kapatıldı"
+                                            : ": gizli sekmede açıldı"));
+                                } catch (Throwable ignored) {
+                                }
+                                tazele();
+                            } else if (w == 3) {
                                 StringBuilder sb = new StringBuilder();
                                 sb.append("Ad: ").append(EklentiPrompt.eklentiAdi(e)).append("\n");
                                 sb.append("Kimlik: ").append(e.id).append("\n");
@@ -504,15 +620,14 @@ public class EklentiEkrani extends Activity {
                                         ? m.description : "—").append("\n");
                                 sb.append("Durum: ").append(acik ? "Açık" : "Kapalı").append("\n");
                                 sb.append("Gizli sekmede: ")
-                                        .append(m == null ? "?" : (m.allowedInPrivateBrowsing ? "izinli" : "kapalı"))
-                                        .append("\n");
+                                        .append(gizliIzinli ? "çalışır" : "kapalı").append("\n");
                                 sb.append("Kaynak: ").append(e.location);
                                 new AlertDialog.Builder(EklentiEkrani.this)
                                         .setTitle("Eklenti ayrıntıları")
                                         .setMessage(sb.toString())
                                         .setPositiveButton("Tamam", null)
                                         .show();
-                            } else if (w == 3) {
+                            } else if (w == 4) {
                                 amoAcBasla(amo);
                             }
                         } catch (Throwable ex) {
@@ -649,6 +764,13 @@ public class EklentiEkrani extends Activity {
                         @Override
                         public void run() {
                             durum("Kuruldu: " + EklentiPrompt.eklentiAdi(e));
+                            // Yeni eklentiye gizli sekme varsayılanını uygula
+                            try {
+                                if (Ayarlar.eklentiGizli() && denetleyici() != null) {
+                                    denetleyici().setAllowedInPrivateBrowsing(e, true);
+                                }
+                            } catch (Throwable ignored) {
+                            }
                             tazele();
                             EklentiPrompt.bilgi(EklentiEkrani.this, "Eklenti kuruldu");
                         }
