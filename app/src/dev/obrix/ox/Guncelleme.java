@@ -28,8 +28,11 @@ public final class Guncelleme {
     public static final String DEPO = "Obrix-rgb/ox-browser";
     public static final String API = "https://api.github.com/repos/" + DEPO + "/releases/latest";
     public static final String SURUM_SAYFASI = "https://github.com/" + DEPO + "/releases/latest";
-    /** Otomatik denetim aralığı: 6 saat. */
-    public static final long ARALIK_MS = 6L * 60L * 60L * 1000L;
+    /**
+     * Güncelleme denetimi bekleme süresi. Uygulama her açılışta bir kez denetler
+     * (`acilista`); ekrana dönüşlerde (onResume) ise en fazla bu aralıkla tekrar dener.
+     */
+    public static final long ARALIK_MS = 2L * 60L * 1000L;
 
     private Guncelleme() {
     }
@@ -220,11 +223,25 @@ public final class Guncelleme {
         return yeni > mevcut;
     }
 
-    /** Uygulama açılışında: saatte bir kezden fazla olmamak üzere arka planda denetler. */
+    /**
+     * Uygulama her başlatıldığında (soğuk açılış) çağrılır: bekleme süresine bakmadan
+     * arka planda güncelleme denetler. Böylece "yeni sürüm var" şeridi her açılışta çıkar.
+     */
+    public static void acilista(Context c) {
+        final Context uyg = c.getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                denetleVeIsaretle(uyg, false);
+            }
+        }, "ox-guncelleme").start();
+    }
+
+    /** Ekrana dönüşlerde: en fazla ARALIK_MS'de bir denetler (uygulama içinde sürekli istek olmasın). */
     public static void zamanla(Context c) {
         final Context uyg = c.getApplicationContext();
         long son = Ayarlar.sonGuncellemeDenetimi();
-        if (System.currentTimeMillis() - son < ARALIK_MS && (bekleyenVar(uyg) || son != 0)) return;
+        if (son != 0 && System.currentTimeMillis() - son < ARALIK_MS) return;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -239,7 +256,9 @@ public final class Guncelleme {
      */
     public static Sonuc denetleVeIsaretle(Context c, boolean kullaniciIstedi) {
         Sonuc s = kontrol(c);
-        Ayarlar.sonGuncellemeDenetimi(System.currentTimeMillis());
+        // Yalnız başarılı denetimde zaman damgası yazılır: ağ yoksa/başarısızsa
+        // bir sonraki açılış hemen tekrar dener.
+        if (s.ok) Ayarlar.sonGuncellemeDenetimi(System.currentTimeMillis());
         if (s.ok && !s.guncel) {
             if (!s.surum.equals(Ayarlar.atlananSurum())) {
                 onbellek(c).edit().putString("url", s.url).putString("surum", s.surum).apply();

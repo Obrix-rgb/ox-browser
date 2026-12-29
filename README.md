@@ -9,7 +9,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.8.0 (versionCode 28000) |
+| Sürüm | 2.8.1 (versionCode 28001) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
@@ -146,6 +146,18 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.8.1** —
+  - **İndirilenler ekranı indirme bitince boşalıyordu**: `IndirmelerEkrani.aktifGuncelle` yalnız
+    ilerleme kartını gizliyor, dosya listesini yeniden çizmiyordu (ekran "İndirilenler" başlığıyla
+    boş kalıyordu; çıkıp geri girince dosya görünüyordu). Artık dosya sayısı değişince ya da
+    indirme bitince liste kendiliğinden yeniden çizilir.
+  - İndirilenler ekranına **geri oku** eklendi.
+  - **Güncelleme her açılışta denetlenir**: `Guncelleme.acilista()` — soğuk açılışta bekleme
+    süresine bakmadan arka planda `releases/latest` sorgulanır; "Yeni sürüm: vX → İndir" şeridi
+    her uygulama açılışında çıkar. Ekrana dönüşler (onResume) 2 dakikalık aralıkla denetler
+    (`ARALIK_MS` 6 saat → 2 dakika). Başarısız denetimlerde zaman damgası yazılmaz → bir sonraki
+    açılış hemen tekrar dener.
+
 - **2.8.0** —
   - **Eklentiler gizli sekmede de çalışsın mı?** — iki yerden yönetilir:
     Eklentiler ekranında üstteki **"Gizli sekmede de çalışsın"** anahtarı (tüm eklentilere topluca
@@ -244,7 +256,7 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.8.0)
+## Bilinen sınırlar (2.8.1)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

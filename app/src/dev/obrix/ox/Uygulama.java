@@ -108,7 +108,7 @@ public class Uygulama extends Application {
             hata = t.getClass().getSimpleName() + ": " + t.getMessage();
         }
 
-        Guncelleme.zamanla(this);
+        Guncelleme.acilista(this);
     }
 
     /**

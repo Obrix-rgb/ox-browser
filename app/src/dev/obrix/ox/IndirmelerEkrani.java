@@ -33,6 +33,8 @@ public class IndirmelerEkrani extends Activity {
     private ProgressBar aktifCubuk;
     private final Handler zamanlayici = new Handler(Looper.getMainLooper());
     private boolean acik;
+    private int sonDosyaSayisi = -1;
+    private boolean sonAktifVardi;
 
     private int dp(float v) {
         return Ui.dp(this, v);
@@ -81,23 +83,41 @@ public class IndirmelerEkrani extends Activity {
         }
     };
 
+    /**
+     * İndirme sürerken ilerleme kartını günceller. İndirme bitince (ya da dosya listesi
+     * değişince) listeyi yeniden çizer — önceden yalnızca aktifKutu gizlenirdi, ekran
+     * "İndirilenler" başlığıyla boş kalırdı (kullanıcı çıkıp geri girince dosya görünüyordu).
+     */
     private void aktifGuncelle() {
         String ad = Indirme.aktifAd;
+        boolean aktifVardi = ad != null;
+        int sayi = 0;
+        try {
+            sayi = Indirme.dosyalar(this).size();
+        } catch (Throwable ignored) {
+        }
+        if (sayi != sonDosyaSayisi || (sonAktifVardi && !aktifVardi)) {
+            sonAktifVardi = aktifVardi;
+            ciz();
+            return;
+        }
+        sonAktifVardi = aktifVardi;
         if (ad == null) {
             if (aktifKutu != null) aktifKutu.setVisibility(View.GONE);
             return;
         }
-        if (aktifKutu == null) ciz();
-        if (aktifKutu != null) {
-            aktifKutu.setVisibility(View.VISIBLE);
-            int y = Indirme.aktifYuzde;
-            aktifYazi.setText("İndiriliyor: " + ad + (y >= 0 ? " · %" + y : ""));
-            if (y >= 0) {
-                aktifCubuk.setIndeterminate(false);
-                aktifCubuk.setProgress(y);
-            } else {
-                aktifCubuk.setIndeterminate(true);
-            }
+        if (aktifKutu == null) {
+            ciz();
+            return;
+        }
+        aktifKutu.setVisibility(View.VISIBLE);
+        int y = Indirme.aktifYuzde;
+        aktifYazi.setText("İndiriliyor: " + ad + (y >= 0 ? " · %" + y : ""));
+        if (y >= 0) {
+            aktifCubuk.setIndeterminate(false);
+            aktifCubuk.setProgress(y);
+        } else {
+            aktifCubuk.setIndeterminate(true);
         }
     }
 
@@ -110,10 +130,23 @@ public class IndirmelerEkrani extends Activity {
         bas.setGravity(Gravity.CENTER_VERTICAL);
         bas.setPadding(0, dp(8), 0, dp(10));
 
+        ImageView geri = Ui.ikon(this, R.drawable.ic_geri, 24, renk(R.color.ox_metin));
+        geri.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(40)));
+        geri.setScaleType(ImageView.ScaleType.CENTER);
+        geri.setContentDescription("Geri");
+        geri.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        bas.addView(geri);
+
         TextView b = Ui.kalinMetin(this, "İndirilenler", 22, renk(R.color.ox_metin));
         bas.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final List<File> dosyalar = Indirme.dosyalar(this);
+        sonDosyaSayisi = dosyalar.size();
         if (!dosyalar.isEmpty()) {
             TextView temizle = Ui.metin(this, "Tümünü sil", 14, renk(R.color.ox_mavi));
             temizle.setPadding(dp(10), dp(8), dp(4), dp(8));
