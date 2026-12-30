@@ -80,16 +80,22 @@ public final class Bildirim {
         try {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            boolean belirsiz = yuzde < 0;
-            Notification.Builder b = new Notification.Builder(c, KANAL_INDIRME)
-                    .setSmallIcon(R.drawable.ikon_bildirim)
-                    .setContentTitle("İndiriliyor: " + ad)
-                    .setProgress(100, belirsiz ? 0 : Math.max(0, Math.min(100, yuzde)), belirsiz)
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true);
-            nm.notify(ID_INDIRME, b.build());
+            nm.notify(ID_INDIRME, indirmeBildirimi(c, yuzde, ad));
         } catch (Throwable ignored) {
         }
+    }
+
+    /** İndirme ilerleme bildirimi (ön planda servis için de kullanılır). */
+    public static Notification indirmeBildirimi(Context c, int yuzde, String ad) {
+        boolean belirsiz = yuzde < 0;
+        return new Notification.Builder(c, KANAL_INDIRME)
+                .setSmallIcon(R.drawable.ikon_bildirim)
+                .setContentTitle("İndiriliyor: " + ad)
+                .setContentText(belirsiz ? "Başlıyor…" : "%" + yuzde)
+                .setProgress(100, belirsiz ? 0 : Math.max(0, Math.min(100, yuzde)), belirsiz)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build();
     }
 
     public static void indirmeBitti(Context c) {

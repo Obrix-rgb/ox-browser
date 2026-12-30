@@ -9,7 +9,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.9.0 (versionCode 29000) |
+| Sürüm | 2.9.1 (versionCode 29001) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
@@ -146,6 +146,21 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.9.1** — **İndirme iyileştirmeleri**
+  - **Sayfa içi indirme çubuğu**: indirme başlayınca alt çubuğun üstünde ince şerit çıkar —
+    `İndiriliyor: dosya.apk · %42 (12.3 MB / 102.7 MB)` + ilerleme çizgisi + **İptal**.
+    Bitince `İndirme tamamlandı: dosya [Aç]`, hata olursa `İndirme başarısız: … · neden`
+    (15 sn görünür, `Kapat`). Böylece "inmiyor sandığım" durum görünür olur.
+  - **Boş sayfa düzeltmesi**: GeckoView bir indirme bağlantısında sayfayı indirme adresine
+    götürüp boş bırakabiliyordu; artık indirme başlayınca sayfa **önceki adrese geri döner**
+    (`oncekiAdres` / `goBack`).
+  - **IOException / yarıda kesilme düzeltmesi**:
+    - İndirme başlarken **ön planda `dataSync` servisi** çalışır (`IndirmeServisi`): uygulama
+      arka plana geçse bile süreç öldürülmez, GeckoSession'ın yanıt akışı kapanmaz.
+    - Akış koparsa/eksik kalırsa adres **doğrudan HTTP(S) ile `Range` başlığı kullanılarak**
+      kaldığı yerden (3 denemeye kadar, artan bekleme) yeniden indirilir.
+    - İptal edilebilir (`Indirme.iptalEt`), yarım `.parca` dosyası temizlenir, hata nedeni
+      hem şeritte hem bildirimde yazar.
 - **2.9.0** — **Tor ağı desteği**
   - Ayarlar → **TOR AĞI**: "Tor üzerinden bağlan (Orbot)" anahtarı. Açınca tüm trafik Orbot'un
     SOCKS proxy'si `127.0.0.1:9050` üzerinden Tor'a gider ve `.onion` siteler açılır.
@@ -275,7 +290,7 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.9.0)
+## Bilinen sınırlar (2.9.1)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

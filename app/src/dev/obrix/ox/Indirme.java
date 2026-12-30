@@ -28,9 +28,19 @@ import java.util.Map;
  */
 public final class Indirme {
 
-    /** Devam eden indirme bilgisi (İndirilenler ekranında gösterilir). */
+    /** Devam eden indirme bilgisi (İndirilenler ekranında ve sayfa içi çubukta gösterilir). */
     public static volatile String aktifAd;
     public static volatile int aktifYuzde = -1;
+    public static volatile long aktifToplam = -1;
+    public static volatile long aktifYazilan = 0;
+    /** Kullanıcı iptal etti mi? */
+    public static volatile boolean iptal = false;
+    /** Son işlemin mesajı (ekran içi çubuk): "İndirme tamamlandı: x" / "İndirme başarısız: …" */
+    public static volatile String sonMesaj;
+    public static volatile String sonDosyaYolu;
+    public static volatile long sonMesajZaman;
+    /** İndirme denemesi sayacı (geçici akış kopmalarında yeniden deneme için). */
+    private static final int EN_FAZLA_DENEME = 3;
 
     /** İndirme bitince AnaEkran'ın güncelleme çubuğunu tazelemesi için geri çağırma. */
     public static volatile Runnable dinleyici;
@@ -208,9 +218,20 @@ public final class Indirme {
         return ad + "-" + System.currentTimeMillis();
     }
 
+    public static void iptalEt() {
+        iptal = true;
+    }
+
+    private static void durumYaz(String mesaj, String dosyaYolu) {
+        sonMesaj = mesaj;
+        sonDosyaYolu = dosyaYolu;
+        sonMesajZaman = System.currentTimeMillis();
+    }
+
     /**
      * GeckoView'dan gelen dosya indirmesini başlatır (ağ işi arka planda).
-     * Hiçbir koşulda dışarıya istisna sızdırmaz.
+     * Ön planda bir servis başlatılır: uygulama arka plana geçse bile süreç öldürülmez,
+     * böylece yanıt akışı kapanmaz ve indirme yarıda kesilmez.
      */
     public static void baslat(final Context c, final WebResponse yanit) {
         try {
@@ -230,14 +251,19 @@ public final class Indirme {
                 disaridaAc(uyg, yanit.uri);
                 return;
             }
+            iptal = false;
             aktifAd = ad;
             aktifYuzde = 0;
+            aktifToplam = toplam;
+            aktifYazilan = 0;
+            sonMesaj = null;
             Bildirim.indirme(uyg, 0, ad);
+            IndirmeServisi.baslat(uyg, ad);
 
             Thread t = new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    kopyala(uyg, giris, ad, toplam);
+                    kopyala(uyg, giris, yanit.uri, ad, toplam);
                 }
             }, "ox-indirme");
             t.setDaemon(true);
@@ -258,42 +284,79 @@ public final class Indirme {
         }
     }
 
-    /** Akışı dosyaya kopyalar. Asla istisna fırlatmaz. */
-    private static void kopyala(Context uyg, InputStream in, String ad, long toplam) {
+    /**
+     * Akışı dosyaya kopyalar. Asla istisna fırlatmaz.
+     *
+     * Akış koparsa (ör. GeckoSession kapanmış / yanıt gövdesi kapanmış → IOException)
+     * veya dosya yarım kalırsa, adres doğrudan HTTP(S) ile (Range ile kaldığı yerden)
+     * birkaç kez daha denenir. Uygulama arka plana geçince indirme yarıda kalmaz.
+     */
+    private static void kopyala(Context uyg, InputStream in, String uri, String ad, long toplam) {
         FileOutputStream o = null;
         File gecici = null;
         File hedef = null;
+        long yazilan = 0;
         boolean tamam = false;
+        Throwable sonHata = null;
         try {
             File klasor = klasor(uyg);
             hedef = new File(klasor, adCakismazYap(klasor, ad));
             gecici = new File(klasor, "." + hedef.getName() + ".parca");
-            o = new FileOutputStream(gecici);
 
-            byte[] b = new byte[128 * 1024];
-            long yazilan = 0;
-            long sonBildirim = 0;
-            int r;
-            while ((r = in.read(b)) > 0) {
-                o.write(b, 0, r);
-                yazilan += r;
-                long simdi = System.currentTimeMillis();
-                if (simdi - sonBildirim > 300) {
-                    sonBildirim = simdi;
-                    int yuzde = toplam > 0 ? (int) Math.min(99, yazilan * 100 / toplam) : -1;
-                    aktifYuzde = yuzde;
-                    Bildirim.indirme(uyg, yuzde, hedef.getName());
+            // 1) GeckoView yanıt akışı
+            try {
+                o = new FileOutputStream(gecici);
+                yazilan = akisKopyala(uyg, in, o, hedef, 0, toplam);
+                try {
+                    o.flush();
+                } catch (Throwable ignored) {
+                }
+                try {
+                    o.close();
+                } catch (Throwable ignored) {
+                }
+                o = null;
+                try {
+                    in.close();
+                } catch (Throwable ignored) {
+                }
+            } catch (Throwable e) {
+                sonHata = e;
+                try {
+                    if (o != null) o.close();
+                } catch (Throwable ignored) {
+                }
+                o = null;
+                try {
+                    in.close();
+                } catch (Throwable ignored) {
                 }
             }
-            try {
-                o.flush();
-                o.close();
-            } catch (Throwable ignored) {
+
+            boolean eksik = toplam > 0 && yazilan < toplam;
+            if (!iptal && (sonHata != null || eksik) && uri != null && uri.startsWith("http")) {
+                // 2) Doğrudan HTTP(S) ile kaldığı yerden devam (Range)
+                long gecerliToplam = toplam;
+                for (int deneme = 0; deneme < EN_FAZLA_DENEME && !iptal; deneme++) {
+                    try {
+                        yazilan = urlKopyala(uyg, uri, gecici, yazilan, gecerliToplam, hedef);
+                        sonHata = null;
+                        if (gecerliToplam <= 0 || yazilan >= gecerliToplam) break;
+                    } catch (Throwable e2) {
+                        sonHata = e2;
+                        try {
+                            Thread.sleep(700L * (deneme + 1));
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
+                    }
+                }
             }
-            o = null;
-            try {
-                in.close();
-            } catch (Throwable ignored) {
+
+            if (iptal) throw new java.io.IOException("İptal edildi");
+            if (sonHata != null && (toplam <= 0 || yazilan < toplam)) throw sonHata;
+            if (gecici == null || !gecici.exists() || gecici.length() == 0) {
+                throw new java.io.IOException("Veri alınamadı");
             }
 
             if (hedef.exists()) {
@@ -307,6 +370,7 @@ public final class Indirme {
             aktifAd = null;
             aktifYuzde = -1;
             Bildirim.indirmeBitti(uyg);
+            IndirmeServisi.durdur(uyg);
 
             String kucukAd = hedef.getName().toLowerCase(Locale.ROOT);
             if (kucukAd.endsWith(".apk")) {
@@ -318,6 +382,7 @@ public final class Indirme {
             } else {
                 bitenBildirimi(uyg, hedef);
             }
+            durumYaz("İndirme tamamlandı: " + hedef.getName(), hedef.getAbsolutePath());
             dinleyiciBildir();
         } catch (Throwable e) {
             try {
@@ -337,9 +402,94 @@ public final class Indirme {
             aktifAd = null;
             aktifYuzde = -1;
             Bildirim.indirmeBitti(uyg);
-            Bildirim.uygulamaya(uyg, Bildirim.ID_INDIRME, "İndirme başarısız",
-                    ad + " · " + e.getClass().getSimpleName());
+            IndirmeServisi.durdur(uyg);
+            boolean kullaniciIptal = iptal;
+            String neden = kullaniciIptal ? "İptal edildi"
+                    : (e.getClass().getSimpleName()
+                    + (e.getMessage() == null || e.getMessage().isEmpty() ? "" : ": " + e.getMessage()));
+            durumYaz(kullaniciIptal ? "İndirme iptal edildi: " + ad : "İndirme başarısız: " + ad + " · " + neden,
+                    null);
+            if (!kullaniciIptal) {
+                Bildirim.uygulamaya(uyg, Bildirim.ID_INDIRME, "İndirme başarısız", ad + " · " + neden);
+            }
+            dinleyiciBildir();
         }
+    }
+
+    /** GeckoView akışını dosyaya yazar ve toplam yazılan baytı döndürür. */
+    private static long akisKopyala(Context uyg, InputStream in, FileOutputStream o, File hedef,
+                                    long yazilan, long toplam) throws java.io.IOException {
+        byte[] b = new byte[128 * 1024];
+        long sonBildirim = 0;
+        int r;
+        while ((r = in.read(b)) > 0) {
+            if (iptal) throw new java.io.IOException("İptal edildi");
+            o.write(b, 0, r);
+            yazilan += r;
+            aktifYazilan = yazilan;
+            long simdi = System.currentTimeMillis();
+            if (simdi - sonBildirim > 300) {
+                sonBildirim = simdi;
+                int yuzde = toplam > 0 ? (int) Math.min(99, yazilan * 100 / toplam) : -1;
+                aktifYuzde = yuzde;
+                Bildirim.indirme(uyg, yuzde, hedef.getName());
+            }
+        }
+        return yazilan;
+    }
+
+    /**
+     * Adresi doğrudan HTTP(S) ile indirir; yazilan > 0 ise Range ile kaldığı yerden devam eder.
+     * Tor modu açıksa SOCKS proxy'si kullanılır. Yazılan toplam baytı döndürür.
+     */
+    private static long urlKopyala(Context uyg, String uri, File gecici, long yazilan,
+                                   long toplam, File hedef) throws Exception {
+        java.net.HttpURLConnection h;
+        java.net.URL u = new java.net.URL(uri);
+        if (Ayarlar.tor()) {
+            java.net.Proxy p = new java.net.Proxy(java.net.Proxy.Type.SOCKS,
+                    new java.net.InetSocketAddress(Tor.SOCKS_HOST, Tor.SOCKS_PORT));
+            h = (java.net.HttpURLConnection) u.openConnection(p);
+        } else {
+            h = (java.net.HttpURLConnection) u.openConnection();
+        }
+        h.setInstanceFollowRedirects(true);
+        h.setConnectTimeout(20000);
+        h.setReadTimeout(30000);
+        h.setRequestProperty("User-Agent",
+                "Mozilla/5.0 (Android 14; Mobile; rv:128.0) Gecko/128.0 OX-Browser/2.9");
+        h.setRequestProperty("Accept", "*/*");
+        if (yazilan > 0) h.setRequestProperty("Range", "bytes=" + yazilan + "-");
+        int kod = h.getResponseCode();
+        if (kod != 200 && kod != 206) {
+            try {
+                h.disconnect();
+            } catch (Throwable ignored) {
+            }
+            throw new java.io.IOException("HTTP " + kod);
+        }
+        boolean ekleme = kod == 206 && yazilan > 0;
+        if (!ekleme) yazilan = 0;
+        InputStream in = h.getInputStream();
+        FileOutputStream o = new FileOutputStream(gecici, ekleme);
+        try {
+            yazilan = akisKopyala(uyg, in, o, hedef, yazilan, toplam);
+            o.flush();
+        } finally {
+            try {
+                o.close();
+            } catch (Throwable ignored) {
+            }
+            try {
+                in.close();
+            } catch (Throwable ignored) {
+            }
+            try {
+                h.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
+        return yazilan;
     }
 
     private static void bitenBildirimi(Context c, File dosya) {

@@ -85,6 +85,10 @@ public class AnaEkran extends Activity {
     private TextView sekmeSayaci;
     private TextView kalkanRozeti;      // adres çubuğundaki engellenen izleyici sayacı
     private TextView torRozeti;         // Tor modu açıkken 🧅
+    private LinearLayout indirmeCubugu;  // sayfa içi indirme ilerleme çubuğu
+    private TextView indirmeYazi;
+    private ProgressBar indirmeCubuk;
+    private TextView indirmeDugme;
     private FrameLayout sayfaKatmani;   // alt sayfalar (bottom sheet)
     private FrameLayout sekmeKatmani;   // sekmeler ekranı
     private boolean sekmePaneliGizli;   // sekmeler ekranının açık penceresi
@@ -113,6 +117,7 @@ public class AnaEkran extends Activity {
         boolean yukleniyor;
         boolean geri;
         boolean ileri;
+        String oncekiAdres = "";
         Bitmap kucukResim;
     }
 
@@ -482,6 +487,11 @@ public class AnaEkran extends Activity {
         ana.addView(altCubuk, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
 
+        // ---- sayfa içi indirme çubuğu (alt çubukun hemen üstünde) ----
+        indirmeCubugu = indirmeCubuguKur();
+        ana.addView(indirmeCubugu, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         kok.addView(ana, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -516,6 +526,9 @@ public class AnaEkran extends Activity {
         Guncelleme.dinleyici = tazele;
         Indirme.dinleyici = tazele;
         guncellemeCubugunuTazele();
+        // Sayfa içi indirme çubuğu: 400 ms'de bir ilerlemeyi tazeler
+        indirmeHandler.removeCallbacks(indirmeDongu);
+        indirmeHandler.post(indirmeDongu);
         // Güncelleme denetimi uygulama açılışında yapılır; ekrana dönüşte de tetiklenir
         // (6 saatten sık çalışmaz) — arka plandan dönerken yeni sürüm kaçmasın.
         try {
@@ -529,7 +542,142 @@ public class AnaEkran extends Activity {
         Guncelleme.dinleyici = null;
         Indirme.dinleyici = null;
         Ekran.gizlendi(this);
+        indirmeHandler.removeCallbacks(indirmeDongu);
         super.onPause();
+    }
+
+    // ================================================================
+    // sayfa içi indirme çubuğu
+    // ================================================================
+
+    private final android.os.Handler indirmeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable indirmeDongu = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                indirmeCubugunuTazele();
+            } catch (Throwable ignored) {
+            }
+            indirmeHandler.postDelayed(this, 400);
+        }
+    };
+
+    private LinearLayout indirmeCubuguKur() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackgroundColor(Ui.renk(this, R.color.ox_kart));
+        c.setVisibility(View.GONE);
+        c.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+
+        LinearLayout satir = new LinearLayout(this);
+        satir.setOrientation(LinearLayout.HORIZONTAL);
+        satir.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView ik = Ui.ikon(this, R.drawable.ic_indir, 18, Ui.renk(this, R.color.ox_mavi));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18));
+        ilp.rightMargin = Ui.dp(this, 10);
+        satir.addView(ik, ilp);
+
+        indirmeYazi = Ui.metin(this, "", 13.5f, Ui.renk(this, R.color.ox_metin));
+        indirmeYazi.setSingleLine(true);
+        indirmeYazi.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        satir.addView(indirmeYazi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        indirmeDugme = Ui.kalinMetin(this, "İptal", 12.5f, Color.WHITE);
+        indirmeDugme.setGravity(Gravity.CENTER);
+        indirmeDugme.setPadding(Ui.dp(this, 12), Ui.dp(this, 5), Ui.dp(this, 12), Ui.dp(this, 5));
+        indirmeDugme.setBackground(Ui.yuvarlak(this, Ui.renk(this, R.color.ox_mavi), 14));
+        indirmeDugme.setClickable(true);
+        indirmeDugme.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                indirmeDugmesi();
+            }
+        });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.leftMargin = Ui.dp(this, 8);
+        satir.addView(indirmeDugme, dlp);
+        c.addView(satir);
+
+        indirmeCubuk = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        indirmeCubuk.setMax(100);
+        indirmeCubuk.setProgressTintList(ColorStateList.valueOf(Ui.renk(this, R.color.ox_mavi)));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 3));
+        plp.topMargin = Ui.dp(this, 6);
+        c.addView(indirmeCubuk, plp);
+        return c;
+    }
+
+    /** İndirme durumuna göre alt çubuktaki şeridi günceller. */
+    private void indirmeCubugunuTazele() {
+        if (indirmeCubugu == null) return;
+        String ad = Indirme.aktifAd;
+        if (ad != null) {
+            int y = Indirme.aktifYuzde;
+            long yaz = Indirme.aktifYazilan;
+            long top = Indirme.aktifToplam;
+            StringBuilder sb = new StringBuilder();
+            sb.append("İndiriliyor: ").append(ad);
+            if (y >= 0) {
+                sb.append(" · %").append(y);
+            }
+            if (top > 0) {
+                sb.append(" (").append(Indirme.boyutYazi(yaz)).append(" / ")
+                        .append(Indirme.boyutYazi(top)).append(")");
+            }
+            indirmeYazi.setText(sb.toString());
+            indirmeCubuk.setVisibility(View.VISIBLE);
+            if (y >= 0) {
+                indirmeCubuk.setIndeterminate(false);
+                indirmeCubuk.setProgress(y);
+            } else {
+                indirmeCubuk.setIndeterminate(true);
+            }
+            indirmeDugme.setText("İptal");
+            indirmeDugme.setTag("iptal");
+            indirmeDugme.setVisibility(View.VISIBLE);
+            indirmeCubugu.setVisibility(View.VISIBLE);
+            return;
+        }
+        String mesaj = Indirme.sonMesaj;
+        long yas = System.currentTimeMillis() - Indirme.sonMesajZaman;
+        if (mesaj != null && yas < 15000L) {
+            indirmeYazi.setText(mesaj);
+            indirmeCubuk.setVisibility(View.GONE);
+            if (Indirme.sonDosyaYolu != null) {
+                indirmeDugme.setText("Aç");
+                indirmeDugme.setTag("ac");
+            } else {
+                indirmeDugme.setText("Kapat");
+                indirmeDugme.setTag("kapat");
+            }
+            indirmeDugme.setVisibility(View.VISIBLE);
+            indirmeCubugu.setVisibility(View.VISIBLE);
+            return;
+        }
+        indirmeCubugu.setVisibility(View.GONE);
+    }
+
+    private void indirmeDugmesi() {
+        Object etiket = indirmeDugme == null ? null : indirmeDugme.getTag();
+        if ("iptal".equals(etiket)) {
+            Indirme.iptalEt();
+            if (indirmeYazi != null) indirmeYazi.setText("İptal ediliyor…");
+            return;
+        }
+        if ("ac".equals(etiket)) {
+            try {
+                startActivity(new Intent(AnaEkran.this, IndirmelerEkrani.class));
+            } catch (Throwable ignored) {
+            }
+            Indirme.sonMesaj = null;
+            indirmeCubugunuTazele();
+            return;
+        }
+        Indirme.sonMesaj = null;
+        indirmeCubugunuTazele();
     }
 
     /** Üstteki ince şerit: "Yeni sürüm: vX" [İndir] ya da "vX indi" [Kur]. */
@@ -975,6 +1123,7 @@ public class AnaEkran extends Activity {
                     return;
                 }
                 t.baslangic = false;
+                t.oncekiAdres = t.adres;
                 t.adres = url;
                 if (t == etkinSekme()) arayuzTazele();
                 if (url.startsWith("http") && !t.gizli) {
@@ -1107,11 +1256,37 @@ public class AnaEkran extends Activity {
             }
 
             @Override
-            public void onExternalResponse(GeckoSession s, WebResponse yanit) {
+            public void onExternalResponse(GeckoSession s, final WebResponse yanit) {
                 // PDF, APK, zip, resim... tüm dosya indirmeleri buradan geçer
                 try {
                     Indirme.baslat(getApplicationContext(), yanit);
-                    toast("İndirme başladı");
+                    toast("İndirme başladı — ilerleme sayfanın altında");
+                } catch (Throwable ignored) {
+                }
+                indirmeCubugunuTazele();
+                // GeckoView indirme bağlantısını sayfada açıp boş bırakabiliyor:
+                // sayfa indirme adresine gittiyse önceki sayfaya geri dön.
+                final Sekme sekme = t;
+                final String indirmeAdresi = yanit == null ? null : yanit.uri;
+                try {
+                    new android.os.Handler(getMainLooper()).postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                if (sekme.oturum != s) return;
+                                String simdi = sekme.adres == null ? "" : sekme.adres;
+                                boolean indirmeSayfasi = simdi.isEmpty()
+                                        || (indirmeAdresi != null && simdi.equals(indirmeAdresi));
+                                if (!indirmeSayfasi) return;
+                                if (sekme.geri) {
+                                    s.goBack();
+                                } else if (sekme.oncekiAdres != null && sekme.oncekiAdres.startsWith("http")) {
+                                    s.loadUri(sekme.oncekiAdres);
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }, 500);
                 } catch (Throwable ignored) {
                 }
             }
