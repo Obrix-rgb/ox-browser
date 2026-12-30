@@ -84,6 +84,7 @@ public class AnaEkran extends Activity {
     private ImageView menuDugmesi;
     private TextView sekmeSayaci;
     private TextView kalkanRozeti;      // adres çubuğundaki engellenen izleyici sayacı
+    private TextView torRozeti;         // Tor modu açıkken 🧅
     private FrameLayout sayfaKatmani;   // alt sayfalar (bottom sheet)
     private FrameLayout sekmeKatmani;   // sekmeler ekranı
     private boolean sekmePaneliGizli;   // sekmeler ekranının açık penceresi
@@ -332,6 +333,23 @@ public class AnaEkran extends Activity {
         krlp.leftMargin = Ui.dp(this, 4);
         krlp.rightMargin = Ui.dp(this, 2);
         hap.addView(kalkanRozeti, krlp);
+
+        // Tor rozeti: Tor modu açıkken adres çubuğunda "🧅" görünür
+        torRozeti = Ui.metin(this, "🧅", 13, Ui.renk(this, R.color.ox_turuncu));
+        torRozeti.setGravity(Gravity.CENTER);
+        torRozeti.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        torRozeti.setVisibility(Ayarlar.tor() ? View.VISIBLE : View.GONE);
+        torRozeti.setContentDescription("Tor ağı açık");
+        torRozeti.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(AnaEkran.this, AyarlarEkrani.class));
+            }
+        });
+        LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        trlp.leftMargin = Ui.dp(this, 2);
+        hap.addView(torRozeti, trlp);
 
         paylasDugmesi = Ui.ikon(this, R.drawable.ic_paylas, 22, ikincil);
         paylasDugmesi.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 44)));
@@ -774,6 +792,11 @@ public class AnaEkran extends Activity {
 
     /** Sayfaya gider; başlangıç sayfası katmanını gizler, adres çubuğunu günceller. */
     private void sayfayaGit(Sekme t, String uri) {
+        // .onion adresleri yalnız Tor ağınde açılabilir
+        if (uri != null && uri.toLowerCase(Locale.ROOT).contains(".onion") && !Ayarlar.tor()) {
+            toast(".onion siteler yalnız Tor modu açıkken açılır");
+            return;
+        }
         t.baslangic = false;
         t.adres = uri;
         t.baslik = "";
@@ -1466,6 +1489,15 @@ public class AnaEkran extends Activity {
                 startActivity(new Intent(AnaEkran.this, EklentiEkrani.class));
             }
         }));
+        final boolean torAcik = Ayarlar.tor();
+        m.add(new AltSayfa.Madde(R.drawable.ic_kilit, "Tor ağı",
+                torAcik ? "Açık — Orbot üzerinden" : "Kapalı — dokunup aç", torAcik,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        startActivity(new Intent(AnaEkran.this, AyarlarEkrani.class));
+                    }
+                }));
         m.add(new AltSayfa.Madde(R.drawable.ic_dosya, "Eklenti ekle (Firefox sayfası)",
                 "addons.mozilla.org", false, new Runnable() {
                     @Override
@@ -1548,6 +1580,14 @@ public class AnaEkran extends Activity {
                 kalkanSayfasiAc(t);
             }
         }));
+        m.add(new AltSayfa.Madde(R.drawable.ic_kilit, "Tor ağı",
+                Ayarlar.tor() ? "Açık — trafik Tor üzerinden" : "Kapalı", Ayarlar.tor(),
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        startActivity(new Intent(AnaEkran.this, AyarlarEkrani.class));
+                    }
+                }));
         m.add(new AltSayfa.Madde(R.drawable.ic_ana, "Masaüstü sitesi",
                 t.masaustu ? "Açık" : "Kapalı", t.masaustu, new Runnable() {
             @Override

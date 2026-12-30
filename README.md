@@ -9,7 +9,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.8.1 (versionCode 28001) |
+| Sürüm | 2.9.0 (versionCode 29000) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
@@ -146,6 +146,25 @@ build.sh                        derleme hattı
 
 ## Sürüm notları
 
+- **2.9.0** — **Tor ağı desteği**
+  - Ayarlar → **TOR AĞI**: "Tor üzerinden bağlan (Orbot)" anahtarı. Açınca tüm trafik Orbot'un
+    SOCKS proxy'si `127.0.0.1:9050` üzerinden Tor'a gider ve `.onion` siteler açılır.
+  - GeckoView proxy API'si sunmadığı için Mozilla'nın önerdiği yol kullanılır:
+    `GeckoRuntimeSettings.Builder.configFilePath(...)` ile uygulama özelinde YAML
+    (`files/tor-gecko-config.yaml`): `network.proxy.type=1`, `socks=127.0.0.1`, `socks_port=9050`,
+    `socks_version=5`, `socks_remote_dns=true` (DNS Tor'da), `media.peerconnection.enabled=false`
+    (WebRTC sızıntısı yok), ön bellek/ön okuma/HTTP3/TRR/bağlantı testi kapalı.
+    Değişiklik **uygulamayı yeniden başlatır** (`Uygulama.yenidenBaslat`).
+  - **Orbot entegrasyonu** (`Tor.java`): kurulu mu kontrolü, SOCKS 9050 portu testi,
+    `org.torproject.android.intent.action.START` yayını ile başlatma + Orbot'u öne getirme,
+    kurulu değilse F-Droid kurulum sayfası. Ayarlar'da "Tor bağlantısını kontrol et",
+    "Orbot'u aç / başlat", "Orbot'u kur (F-Droid)" satırları.
+  - **Arama:** arama motorlarına **"DuckDuckGo (Tor)"** eklendi — DuckDuckGo'nun onion servisi
+    (`duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion`). Tor kapalıyken `.onion`
+    adresi açılmaz, bilgi mesajı verilir.
+  - Tor açıkken **DoH kapatılır** (DNS Tor'da), güncelleme denetimi de SOCKS üzerinden yapılır.
+  - Adres çubuğunda Tor açıkken **🧅** rozeti; menü ve site bilgisi sayfalarında "Tor ağı" satırı.
+
 - **2.8.1** —
   - **İndirilenler ekranı indirme bitince boşalıyordu**: `IndirmelerEkrani.aktifGuncelle` yalnız
     ilerleme kartını gizliyor, dosya listesini yeniden çizmiyordu (ekran "İndirilenler" başlığıyla
@@ -256,13 +275,15 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.8.1)
+## Bilinen sınırlar (2.9.0)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.
 - Oturum geri yükleme (uygulama kapanınca sekmeler) yok.
 - Yalnız arm64-v8a. İndirilenler `Android/data/dev.obrix.ox/files/Download` altında.
 - Eklentiler GeckoView'ın desteklediği WebExtension API'leriyle sınırlıdır.
+- Tor desteği Orbot uygulamasına dayanır (cihazda ayrı kurulur, 127.0.0.1:9050 SOCKS portu);
+  uygulama kendi Tor ikilisini içermez. Tor modu değişince uygulama yeniden başlar.
 - addons.mozilla.org sayfasından doğrudan kurulum GeckoView'da yoktur: sayfadaki “Add to Firefox”
   `.xpi` dosyasını indirir, kurulum uygulama içindeki izin penceresiyle yapılır.
 

@@ -20,6 +20,9 @@ public final class Ayarlar {
             {"Brave Search", "https://search.brave.com/search?q=%s", "B"},
             {"Mojeek", "https://www.mojeek.com/search?q=%s", "M"},
             {"Google", "https://www.google.com/search?q=%s", "G"},
+            // Tor ağındaki DuckDuckGo onion servisi: yalnız Tor modu açıkken açılır
+            {"DuckDuckGo (Tor)",
+                    "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/?q=%s", "T"},
     };
 
     private static SharedPreferences p;
@@ -146,6 +149,18 @@ public final class Ayarlar {
 
     public static void eklentiGizli(boolean v) {
         p().edit().putBoolean("eklenti_gizli", v).apply();
+    }
+
+    /**
+     * Tor ağı modu: tüm trafik Orbot'un SOCKS proxy'si (127.0.0.1:9050) üzerinden Tor'la gider.
+     * Değiştirmek uygulamanın yeniden başlatılmasını gerektirir (GeckoView proxy ayarları açılışta okunur).
+     */
+    public static boolean tor() {
+        return p().getBoolean("tor", false);
+    }
+
+    public static void tor(boolean v) {
+        p().edit().putBoolean("tor", v).apply();
     }
 
     public static boolean parmakIzi() {

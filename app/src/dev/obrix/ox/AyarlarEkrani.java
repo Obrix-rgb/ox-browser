@@ -250,6 +250,82 @@ public class AyarlarEkrani extends Activity {
                     }
                 });
 
+        // ---- Tor ağı ----
+        bolum("TOR AĞI");
+        anahtar("Tor üzerinden bağlan (Orbot)",
+                "Tüm trafik Tor ağından geçer ve .onion siteler açılır. Orbot uygulaması gerekir. "
+                        + "Açıp kapatmak uygulamayı yeniden başlatır.",
+                Ayarlar.tor(), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton v, boolean secili) {
+                        torDegistir(secili);
+                    }
+                });
+
+        TextView torDurum = Ui.metin(this, "Tor durumu: " + (Ayarlar.tor()
+                        ? "açık (trafik Orbot SOCKS 127.0.0.1:9050 üzerinden)" : "kapalı"),
+                12.5f, renk(R.color.ox_ikincil));
+        torDurum.setPadding(0, dp(2), 0, dp(2));
+        icerik.addView(torDurum);
+        TextView torNot = Ui.metin(this,
+                "Tor açıkken: tüm bağlantılar ve aramalar Orbot SOCKS (127.0.0.1:9050) üzerinden gider, "
+                        + "DNS Tor'da çözülür, DoH kapatılır, WebRTC engellenir (IP sızıntısı olmaz). "
+                        + "Arama motorları listesinde \"DuckDuckGo (Tor)\" .onion adresiyle çalışır.",
+                11.5f, renk(R.color.ox_ikincil));
+        torNot.setLineSpacing(dp(2), 1f);
+        torNot.setPadding(0, dp(2), 0, dp(6));
+        icerik.addView(torNot);
+
+        eylem("Tor bağlantısını kontrol et", new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(AyarlarEkrani.this, "Kontrol ediliyor…", Toast.LENGTH_SHORT).show();
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final boolean acik = Tor.socksAcik();
+                        final boolean orbot = Tor.orbotKurulu(AyarlarEkrani.this);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                String m;
+                                if (!orbot) {
+                                    m = "Orbot kurulu değil. Tor için Orbot'u kurmalısın.";
+                                } else if (acik) {
+                                    m = "Orbot SOCKS portu açık (127.0.0.1:9050) — Tor bağlantısı hazır"
+                                            + (Ayarlar.tor() ? "." : ". Ama Tor modu kapalı: Ayarlar'dan aç.");
+                                } else {
+                                    m = "SOCKS 127.0.0.1:9050 kapalı — Orbot çalışmıyor. "
+                                            + "Aşağıdaki \"Orbot'u aç / başlat\" düğmesini kullan.";
+                                }
+                                new AlertDialog.Builder(AyarlarEkrani.this)
+                                        .setTitle("Tor durumu")
+                                        .setMessage(m)
+                                        .setPositiveButton("Tamam", null)
+                                        .show();
+                            }
+                        });
+                    }
+                }, "ox-tor-kontrol").start();
+            }
+        });
+
+        eylem("Orbot'u aç / başlat", new Runnable() {
+            @Override
+            public void run() {
+                Tor.orbotBaslat(AyarlarEkrani.this);
+            }
+        });
+
+        if (!Tor.orbotKurulu(this)) {
+            eylem("Orbot'u kur (F-Droid)", new Runnable() {
+                @Override
+                public void run() {
+                    Tor.kurulumuAc(AyarlarEkrani.this);
+                }
+            });
+        }
+
         // ---- Veriler ----
         bolum("VERİLER (YALNIZ CİHAZDA)");
         eylem("Çerezleri ve site verilerini temizle", new Runnable() {
@@ -428,6 +504,59 @@ public class AyarlarEkrani extends Activity {
     private void tekrarCiz() {
         icerik.removeAllViews();
         arayuzKur();
+    }
+
+    /**
+     * Tor modu anahtarını değiştirir. Tor açılıp kapatılırken:
+     *  - Orbot yoksa kurulum sayfası önerilir (ayar değişmez)
+     *  - değişiklik kaydedilir, Orbot başlatılır (açarken) ve uygulama yeniden başlatılır
+     */
+    private void torDegistir(final boolean acik) {
+        if (acik && !Tor.orbotKurulu(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Orbot gerekli")
+                    .setMessage("Tor ağına bağlanmak için Guardian Project'in Orbot uygulaması kurulu olmalı.\n\n"
+                            + "Orbot, cihazdaki Tor sürecini çalıştırır ve 127.0.0.1:9050'te bir SOCKS portu açar.")
+                    .setPositiveButton("F-Droid sayfasını aç", new android.content.DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(android.content.DialogInterface d, int w) {
+                            Tor.kurulumuAc(AyarlarEkrani.this);
+                        }
+                    })
+                    .setNegativeButton("İptal", null)
+                    .show();
+            tekrarCiz();
+            return;
+        }
+        Ayarlar.tor(acik);
+        if (acik) {
+            try {
+                android.content.Intent i = new android.content.Intent(Tor.BASLA_ACTION);
+                i.setPackage(Tor.ORBOT_PAKET);
+                i.putExtra(Tor.EK_PAKET, getPackageName());
+                sendBroadcast(i);
+            } catch (Throwable ignored) {
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(acik ? "Tor modu açıldı" : "Tor modu kapatıldı")
+                .setMessage(acik
+                        ? "Uygulama yeniden başlatılacak ve trafik Orbot SOCKS proxy'si üzerinden Tor'a gidecek.\n\n"
+                        + "Orbot'u da başlatmayı unutma (Ayarlar → Tor ağı → Orbot'u aç / başlat)."
+                        : "Uygulama yeniden başlatılacak; trafik yeniden normal bağlantıya dönecek.")
+                .setPositiveButton("Yeniden başlat", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        Uygulama.yenidenBaslat(AyarlarEkrani.this);
+                    }
+                })
+                .setNegativeButton("Sonra", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        tekrarCiz();
+                    }
+                })
+                .show();
     }
 
     private void baslik(String s, float boyut) {

@@ -148,7 +148,16 @@ public final class Guncelleme {
         Sonuc s = new Sonuc();
         s.mevcut = mevcutAd(c);
         try {
-            HttpURLConnection h = (HttpURLConnection) new URL(API).openConnection();
+            URL api = new URL(API);
+            HttpURLConnection h;
+            if (Ayarlar.tor()) {
+                // Tor modu: güncelleme denetimi de Tor üzerinden gitsin (IP sızıntısı olmasın)
+                java.net.Proxy p = new java.net.Proxy(java.net.Proxy.Type.SOCKS,
+                        new java.net.InetSocketAddress(Tor.SOCKS_HOST, Tor.SOCKS_PORT));
+                h = (HttpURLConnection) api.openConnection(p);
+            } else {
+                h = (HttpURLConnection) api.openConnection();
+            }
             h.setRequestMethod("GET");
             h.setConnectTimeout(10000);
             h.setReadTimeout(15000);

@@ -2,6 +2,9 @@ package dev.obrix.ox;
 
 import android.app.Application;
 import android.content.Context;
+import android.content.Intent;
+
+import java.io.File;
 
 import org.mozilla.geckoview.ContentBlocking;
 import org.mozilla.geckoview.GeckoRuntime;
@@ -65,7 +68,11 @@ public class Uygulama extends Application {
         }
 
         try {
-            GeckoRuntimeSettings ayar = new GeckoRuntimeSettings.Builder()
+            // Tor modu: tüm trafik Orbot'un SOCKS proxy'si üzerinden gider.
+            // GeckoView proxy API'si sunmadığı için Mozilla'nın önerdiği yol olan
+            // YAML yapılandırma dosyası (configFilePath) kullanılır.
+            final boolean tor = Ayarlar.tor();
+            GeckoRuntimeSettings.Builder sb = new GeckoRuntimeSettings.Builder()
                     .javaScriptEnabled(true)
                     .remoteDebuggingEnabled(false)
                     .webFontsEnabled(true)
@@ -80,8 +87,9 @@ public class Uygulama extends Application {
                     .webManifest(false)
                     .isolatedProcessEnabled(true)
                     .appZygoteProcessEnabled(true)
-                    .trustedRecursiveResolverMode(Ayarlar.doh()
-                            ? GeckoRuntimeSettings.TRR_MODE_FIRST : GeckoRuntimeSettings.TRR_MODE_OFF)
+                    // Tor açıkken DoH kullanılmaz: DNS sorguları Tor'un kendi çözümleyicisiyle yapılır
+                    .trustedRecursiveResolverMode(tor || !Ayarlar.doh()
+                            ? GeckoRuntimeSettings.TRR_MODE_OFF : GeckoRuntimeSettings.TRR_MODE_FIRST)
                     .trustedRecursiveResolverUri(Ayarlar.dohUri())
                     // Yerel ağ erişimi koruması: siteler 192.168.x.x, localhost gibi adreslere
                     // istek atamaz. Tracker'lara giden yerel istekler de engellenir.
@@ -90,8 +98,10 @@ public class Uygulama extends Application {
                     .setLnaBlockTrackers(true)
                     .allowInsecureConnections(Ayarlar.httpsOnly()
                             ? GeckoRuntimeSettings.HTTPS_ONLY : GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE)
-                    .contentBlocking(kalkanAyarlari())
-                    .build();
+                    .contentBlocking(kalkanAyarlari());
+            // Tor açıkken: proxy + WebRTC kapalı + DNS ön bellek yok + HTTP/3 kapalı YAML'i
+            sb.configFilePath(tor ? torYapilandirmasi(this) : "");
+            GeckoRuntimeSettings ayar = sb.build();
 
             calismaZamani = GeckoRuntime.create(this, ayar);
             // GeckoView telemetrisi kapalı — hiçbir kullanım verisi dışarı gitmez.
@@ -109,6 +119,60 @@ public class Uygulama extends Application {
         }
 
         Guncelleme.acilista(this);
+    }
+
+    /**
+     * Tor modu için GeckoView YAML yapılandırmasını yazar ve dosya yolunu döndürür.
+     *
+     * İçerik:
+     *  - network.proxy.type = 1 (elle), socks = 127.0.0.1:9050, socks_version 5
+     *  - socks_remote_dns = true  → DNS de Tor üzerinden çözülür (IP sızıntısı yok)
+     *  - media.peerconnection.enabled = false → WebRTC gerçek IP'yi sızdırmasın
+     *  - ön bellek/ön okuma/HTTP3/TRR/bağlantı testi kapatılır (sızıntı ve gereksiz trafik olmasın)
+     */
+    static String torYapilandirmasi(Context c) {
+        try {
+            File f = new File(c.getFilesDir(), "tor-gecko-config.yaml");
+            String y = "prefs:\n"
+                    + "  network.proxy.type: 1\n"
+                    + "  network.proxy.socks: \"127.0.0.1\"\n"
+                    + "  network.proxy.socks_port: 9050\n"
+                    + "  network.proxy.socks_version: 5\n"
+                    + "  network.proxy.socks_remote_dns: true\n"
+                    + "  media.peerconnection.enabled: false\n"
+                    + "  network.dns.disablePrefetch: true\n"
+                    + "  network.prefetch-next: false\n"
+                    + "  network.predictor.enabled: false\n"
+                    + "  network.http.speculative-parallel-limit: 0\n"
+                    + "  network.trr.mode: 5\n"
+                    + "  network.http.http3.enabled: false\n"
+                    + "  network.captive-portal-service.enabled: false\n"
+                    + "  browser.search.suggest.enabled: false\n";
+            java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+            o.write(y.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            o.close();
+            return f.getAbsolutePath();
+        } catch (Throwable e) {
+            Cokme.kaydet(e);
+            return "";
+        }
+    }
+
+    /** Uygulamayı yeniden başlatır (Tor modu gibi açılışta okunan ayarlar için). */
+    public static void yenidenBaslat(Context c) {
+        try {
+            Intent i = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                c.startActivity(i);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            android.os.Process.killProcess(android.os.Process.myPid());
+        } catch (Throwable ignored) {
+        }
+        Runtime.getRuntime().exit(0);
     }
 
     /**
@@ -182,8 +246,9 @@ public class Uygulama extends Application {
         // Ayarlar kapalı olsa bile özel sekmelerde yalnız HTTPS
         s.setAllowInsecureConnections(Ayarlar.httpsOnly()
                 ? GeckoRuntimeSettings.HTTPS_ONLY : GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE);
-        s.setTrustedRecursiveResolverMode(Ayarlar.doh()
-                ? GeckoRuntimeSettings.TRR_MODE_FIRST : GeckoRuntimeSettings.TRR_MODE_OFF);
+        boolean tor = Ayarlar.tor();
+        s.setTrustedRecursiveResolverMode(tor || !Ayarlar.doh()
+                ? GeckoRuntimeSettings.TRR_MODE_OFF : GeckoRuntimeSettings.TRR_MODE_FIRST);
         s.setTrustedRecursiveResolverUri(Ayarlar.dohUri());
         s.setFingerprintingProtectionPrivateBrowsing(true);
         try {
