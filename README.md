@@ -9,7 +9,7 @@ Geçmiş, yer imleri, ayarlar ve indirmeler yalnızca cihazda tutulur.
 | | |
 |---|---|
 | Paket | `dev.obrix.ox` |
-| Sürüm | 2.9.1 (versionCode 29001) |
+| Sürüm | 2.9.2 (versionCode 29002) |
 | Motor | GeckoView 162 (Mozilla, MPL-2.0) |
 | Min / hedef SDK | 26 / 34 (Android 8+) — **arm64-v8a** |
 | Lisans | GPL-3.0 (kendi kodu) + MPL-2.0 (GeckoView) |
@@ -145,6 +145,19 @@ build.sh                        derleme hattı
 ```
 
 ## Sürüm notları
+
+- **2.9.2** —
+  - **Aşağı çekip yenile (Chrome tarzı)**: sayfa en üstteyken parmağı aşağı çekince sayfa
+    yeniden yüklenir. `GeckoSession.ScrollDelegate` ile kaydırma konumu izlenir (`Sekme.scrollY`);
+    `icerikKatmani` özel `dispatchTouchEvent` ile parmağı yakalar, GeckoView'a `ACTION_CANCEL`
+    yollar (sayfa kaymaz), "↓ Bırakınca yenilenir" → bırakınca `reload()` → "Yenileniyor…"
+    (yükleme bitince kendiliğinden kaybolur). Yalnız kaydırılabilir beden sayfalarda ve
+    sayfa en üstteyken çalışır; başlangıç sayfası ve yüklenen sayfalarda devre dışı.
+  - **Eklentiyi devre dışı bırakıp geri açamama düzeltmesi**: `disable()`/`enable()` asenkron
+    sonuç döndürür; önceden `tazele()` hemen çağrılıyordu → `list()` eski durumu (enabled=true)
+    döndürüyor, menüde yine "Devre dışı bırak" çıkıyordu, yani eklenti bir türlü etkinleşmiyordu.
+    Artık `GeckoResult` tamamlanınca tazelenir (`tazele()` + 900 ms `tazeleGecikmeli()`), hata
+    olursa nedeni durum satırında yazar. Kaldırma (`uninstall`) da sonucu bekler.
 
 - **2.9.1** — **İndirme iyileştirmeleri**
   - **Sayfa içi indirme çubuğu**: indirme başlayınca alt çubuğun üstünde ince şerit çıkar —
@@ -290,7 +303,7 @@ build.sh                        derleme hattı
 - **1.0.2** — eksik `androidx.lifecycle` sınıfları ve kütüphane R sınıfları düzeltildi.
 - **1.0.0** — ilk sürüm.
 
-## Bilinen sınırlar (2.9.1)
+## Bilinen sınırlar (2.9.2)
 
 - Kamera/mikrofon ve konum istekleri siteye verilmez.
 - Parola kasası/otomatik doldurma yok; parolaları site oturumu tutar.

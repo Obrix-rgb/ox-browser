@@ -391,6 +391,19 @@ public class EklentiEkrani extends Activity {
         xpiKutusunuTazele();
     }
 
+    /** Gecikmeli tazeleme: Gecko eklenti durumunu birkaç yüz ms içinde yayabiliyor. */
+    private void tazeleGecikmeli() {
+        try {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing() && !isDestroyed()) tazele();
+                }
+            }, 900L);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void kuruluKutuyuTazele() {
         if (kuruluKutu == null) return;
         kuruluKutu.removeAllViews();
@@ -581,9 +594,51 @@ public class EklentiEkrani extends Activity {
                         if (c == null) return;
                         try {
                             if (w == 0) {
-                                if (acik) c.disable(e, WebExtension.DisabledFlags.USER);
-                                else c.enable(e, WebExtensionController.EnableSource.USER);
-                                tazele();
+                                // Etkinleştir / devre dışı bırak — sonucu bekleyip öyle tazele.
+                                // (Önceden tazele() hemen çağrılıyordu; list() işlem bitmeden eski
+                                //  durumu döndürdüğü için eklenti "kapatıldı" görünüp bir daha
+                                //  etkinleştirilemiyordu.)
+                                try {
+                                    GeckoResult<WebExtension> sonuc = acik
+                                            ? c.disable(e, WebExtension.DisabledFlags.USER)
+                                            : c.enable(e, WebExtensionController.EnableSource.USER);
+                                    durum((acik ? "Devre dışı bırakılıyor: " : "Etkinleştiriliyor: ")
+                                            + EklentiPrompt.eklentiAdi(e));
+                                    sonuc.accept(new GeckoResult.Consumer<WebExtension>() {
+                                        @Override
+                                        public void accept(final WebExtension yeni) {
+                                            Ekran.sonra(new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    boolean simdiAcik = yeni != null
+                                                            && yeni.metaData != null && yeni.metaData.enabled;
+                                                    durum(EklentiPrompt.eklentiAdi(e)
+                                                            + (simdiAcik ? " etkinleştirildi" : " devre dışı bırakıldı"));
+                                                    tazele();
+                                                    tazeleGecikmeli();
+                                                }
+                                            });
+                                        }
+                                    }, new GeckoResult.Consumer<Throwable>() {
+                                        @Override
+                                        public void accept(final Throwable hata) {
+                                            Ekran.sonra(new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    Cokme.kaydet(hata);
+                                                    String neden = hata == null ? "?"
+                                                            : hata.getClass().getSimpleName()
+                                                            + (hata.getMessage() == null ? "" : ": " + hata.getMessage());
+                                                    durum("İşlem başarısız: " + neden);
+                                                    tazele();
+                                                }
+                                            });
+                                        }
+                                    });
+                                } catch (Throwable ex) {
+                                    Cokme.kaydet(ex);
+                                    durum("İşlem başarısız: " + ex.getClass().getSimpleName());
+                                }
                             } else if (w == 1) {
                                 new AlertDialog.Builder(EklentiEkrani.this)
                                         .setTitle("Kaldırılsın mı?")
@@ -593,10 +648,31 @@ public class EklentiEkrani extends Activity {
                                             public void onClick(DialogInterface d, int w) {
                                                 try {
                                                     WebExtensionController cc = denetleyici();
-                                                    if (cc != null) cc.uninstall(e);
+                                                    if (cc != null) {
+                                                        cc.uninstall(e).accept(new GeckoResult.Consumer<Void>() {
+                                                            @Override
+                                                            public void accept(Void v) {
+                                                                Ekran.sonra(new Runnable() {
+                                                                    @Override
+                                                                    public void run() {
+                                                                        tazele();
+                                                                    }
+                                                                });
+                                                            }
+                                                        }, new GeckoResult.Consumer<Throwable>() {
+                                                            @Override
+                                                            public void accept(Throwable hata) {
+                                                                Ekran.sonra(new Runnable() {
+                                                                    @Override
+                                                                    public void run() {
+                                                                        tazele();
+                                                                    }
+                                                                });
+                                                            }
+                                                        });
+                                                    }
                                                 } catch (Throwable ignored) {
                                                 }
-                                                tazele();
                                             }
                                         })
                                         .setNegativeButton("İptal", null)

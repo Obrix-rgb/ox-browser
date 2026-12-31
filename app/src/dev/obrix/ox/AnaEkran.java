@@ -21,6 +21,7 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -76,6 +77,7 @@ public class AnaEkran extends Activity {
     private EditText adresKutusu;
     private ProgressBar ilerleme;
     private FrameLayout icerikKatmani;
+    private TextView cekYenile;          // aşağı çekip yenile göstergesi
     private GeckoView gorunum;
     private BaslangicSayfasi baslangic;
     private LinearLayout altCubuk;
@@ -118,6 +120,7 @@ public class AnaEkran extends Activity {
         boolean geri;
         boolean ileri;
         String oncekiAdres = "";
+        int scrollY = 0;
         Bitmap kucukResim;
     }
 
@@ -384,7 +387,62 @@ public class AnaEkran extends Activity {
         ana.addView(ustDis);
 
         // ---- içerik: GeckoView + başlangıç sayfası ----
-        icerikKatmani = new FrameLayout(this);
+        // ---- içerik: GeckoView + başlangıç sayfası + aşağı çekip yenile ----
+        // Sayfa en üstteyken parmağı aşağı çekince (Chrome'daki gibi) sayfa yenilenir.
+        icerikKatmani = new FrameLayout(this) {
+            private float basY;
+            private boolean tutuluyor;
+            private boolean basladi;
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent ev) {
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    basY = ev.getY();
+                    tutuluyor = false;
+                    basladi = false;
+                }
+                // Çekme başladıysa: bırakılınca yenile
+                if (tutuluyor) {
+                    if (action == MotionEvent.ACTION_MOVE) {
+                        float dy = ev.getY() - basY;
+                        if (dy > Ui.dp(AnaEkran.this, 150)) {
+                            cekYenileGoster("↓ Bırakınca yenilenir", true);
+                        }
+                    } else if (action == MotionEvent.ACTION_UP) {
+                        tutuluyor = false;
+                        cekYenileGoster("Yenileniyor…", true);
+                        sayfaCekYenile();
+                    } else if (action == MotionEvent.ACTION_CANCEL) {
+                        tutuluyor = false;
+                        cekYenileGoster("", false);
+                    }
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_MOVE && !basladi) {
+                    float dy = ev.getY() - basY;
+                    if (dy > Ui.dp(AnaEkran.this, 110)) {
+                        Sekme t = etkinSekme();
+                        boolean ustte = t != null && !t.baslangic && t.scrollY <= 0;
+                        if (ustte) {
+                            basladi = true;
+                            tutuluyor = true;
+                            // Alt görünüme (GeckoView) iptal gönder — kaydırma başlamasın
+                            try {
+                                MotionEvent iptal = MotionEvent.obtain(ev);
+                                iptal.setAction(MotionEvent.ACTION_CANCEL);
+                                super.dispatchTouchEvent(iptal);
+                                iptal.recycle();
+                            } catch (Throwable ignored) {
+                            }
+                            cekYenileGoster("↓ Bırakınca yenilenir", true);
+                            return true;
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+        };
         icerikKatmani.setBackgroundColor(Ui.renk(this, R.color.ox_zemin));
 
         gorunum = new GeckoView(this);
@@ -419,6 +477,18 @@ public class AnaEkran extends Activity {
         baslangic.setVisibility(View.GONE);
         icerikKatmani.addView(baslangic, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // "Aşağı çekip yenile" göstergesi (sayfanın üstünde, ortada)
+        cekYenile = Ui.kalinMetin(this, "", 12.5f, Ui.renk(this, R.color.ox_metin));
+        cekYenile.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6));
+        cekYenile.setBackground(Ui.yuvarlak(this, Ui.renk(this, R.color.ox_kart), 15));
+        cekYenile.setElevation(Ui.dp(this, 4));
+        cekYenile.setVisibility(View.GONE);
+        FrameLayout.LayoutParams ckLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ckLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        ckLp.topMargin = Ui.dp(this, 10);
+        icerikKatmani.addView(cekYenile, ckLp);
 
         ana.addView(icerikKatmani, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -945,6 +1015,7 @@ public class AnaEkran extends Activity {
             toast(".onion siteler yalnız Tor modu açıkken açılır");
             return;
         }
+        t.scrollY = 0;
         t.baslangic = false;
         t.adres = uri;
         t.baslik = "";
@@ -960,6 +1031,7 @@ public class AnaEkran extends Activity {
     private void arayuzTazele() {
         Sekme t = etkinSekme();
         if (t == null) return;
+        if (cekYenile != null) cekYenile.setVisibility(View.GONE);
         if (baslangic != null) {
             baslangic.setVisibility(t.baslangic ? View.VISIBLE : View.GONE);
         }
@@ -968,6 +1040,33 @@ public class AnaEkran extends Activity {
         sekmeSayaci.setText(String.valueOf(sekmeler.size()));
         kalkanRozetiGuncelle(t);
         guvenlikGuncelle();
+    }
+
+    /** Aşağı çekip yenile göstergesini gösterir/gizler. */
+    private void cekYenileGoster(String metin, boolean goster) {
+        try {
+            if (cekYenile == null) return;
+            if (goster) {
+                cekYenile.setText(metin);
+                cekYenile.setVisibility(View.VISIBLE);
+            } else {
+                cekYenile.setVisibility(View.GONE);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Aşağı çekip yenile: etkin sayfayı yeniden yükler. */
+    private void sayfaCekYenile() {
+        Sekme t = etkinSekme();
+        if (t == null || t.baslangic) {
+            cekYenileGoster("", false);
+            return;
+        }
+        try {
+            t.oturum.reload();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Adres çubuğundaki 🛡 sayacını günceller. */
@@ -1218,6 +1317,7 @@ public class AnaEkran extends Activity {
                 if (t == etkinSekme()) {
                     ilerleme.setVisibility(View.GONE);
                     ilerleme.setProgress(0);
+                    cekYenileGoster("", false);
                     arayuzTazele();
                 }
             }
@@ -1319,6 +1419,15 @@ public class AnaEkran extends Activity {
                 if (t.oturum != s) return;
                 t.kalkan++;
                 if (t == etkinSekme()) kalkanRozetiGuncelle(t);
+            }
+        });
+
+        // Sayfa kaydırma konumu: "aşağı çekip yenile" yalnız sayfa en üstteyken çalışır
+        oturum.setScrollDelegate(new GeckoSession.ScrollDelegate() {
+            @Override
+            public void onScrollChanged(GeckoSession s, int x, int y) {
+                if (t.oturum != s) return;
+                t.scrollY = y;
             }
         });
 
